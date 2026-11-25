@@ -2,37 +2,58 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { createDatabase, dropDatabase, loadConfig, ping, reset, seed, status, up } from "../src/index.js";
-import { createSandbox, skipIntegration } from "./helpers.js";
+import {
+  createDatabase,
+  dropDatabase,
+  HistoryError,
+  loadConfig,
+  MigrationFailedError,
+  ping,
+  reset,
+  seed,
+  status,
+  up,
+  type Settings,
+  type UpEvent,
+} from "../src/index.ts";
+import { createSandbox, skipIntegration, type Sandbox } from "./helpers.ts";
 
-const CREATE_USERS = ["20261101120000-create-users.sql", "create table users (id serial primary key, name text);\n"];
-const ADD_ORDERS = [
+type Fixture = readonly [filename: string, sql: string];
+
+const CREATE_USERS: Fixture = [
+  "20261101120000-create-users.sql",
+  "create table users (id serial primary key, name text);\n",
+];
+const ADD_ORDERS: Fixture = [
   "20261110093015-add-orders.sql",
   "create table orders (id serial primary key, user_id int references users (id));\n",
 ];
-const ADD_INDEX = ["20261125143000-add-index.sql", "create index orders_user_id_idx on orders (user_id);\n"];
+const ADD_INDEX: Fixture = ["20261125143000-add-index.sql", "create index orders_user_id_idx on orders (user_id);\n"];
 const three = () => Object.fromEntries([CREATE_USERS, ADD_ORDERS, ADD_INDEX]);
 
-/** @type {Awaited<ReturnType<typeof createSandbox>>} */
-let sb;
+let sb: Sandbox; // set by beforeEach; the suites are skipped without a database
 beforeEach(async () => {
   if (!skipIntegration) sb = await createSandbox();
 });
 afterEach(async () => {
-  await sb?.cleanup();
-  sb = undefined;
+  if (!skipIntegration) await sb.cleanup();
 });
 
 const rows = async (table = "acme_migrations") =>
-  (await sb.query(`select id, name from ${table} order by id`)).rows;
-const tableExists = async (name) =>
-  (await sb.query("select to_regclass($1) is not null as present", [name])).rows[0].present;
+  (await sb.query<{ id: string; name: string }>(`select id, name from ${table} order by id`)).rows;
+const tableExists = async (name: string) =>
+  (await sb.query<{ present: boolean }>("select to_regclass($1) is not null as present", [name])).rows[0]?.present;
+const count = async (table: string) =>
+  (await sb.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0]?.n;
 
 describe("integration: connection", { skip: skipIntegration }, () => {
   test("1. ping succeeds; a bad password fails with exit 1 and never prints the password", async () => {
     const ok = await sb.run(["ping"]);
     assert.equal(ok.code, 0, ok.output);
-    assert.match(ok.stdout, new RegExp(`^Connected to \\w+@localhost:\\d+/${sb.name} \\(PostgreSQL \\d+(\\.\\d+)?\\) ✅\n$`));
+    assert.match(
+      ok.stdout,
+      new RegExp(`^Connected to \\w+@localhost:\\d+/${sb.name} \\(PostgreSQL \\d+(\\.\\d+)?\\) ✅\n$`),
+    );
 
     const url = new URL(sb.url);
     url.password = "wrong-pw-s3cr3t";
@@ -73,12 +94,15 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
       ].join("\n"),
     );
     const applied = await sb.query("select id, name, checksum, applied_at from acme_migrations order by id");
-    assert.deepEqual(applied.rows.map((x) => [x.id, x.name]), [
-      ["20261101120000", "create-users"],
-      ["20261110093015", "add-orders"],
-      ["20261125143000", "add-index"],
-    ]);
-    assert.match(applied.rows[0].checksum, /^[0-9a-f]{64}$/);
+    assert.deepEqual(
+      applied.rows.map((x) => [x.id, x.name]),
+      [
+        ["20261101120000", "create-users"],
+        ["20261110093015", "add-orders"],
+        ["20261125143000", "add-index"],
+      ],
+    );
+    assert.match(applied.rows[0]?.checksum ?? "", /^[0-9a-f]{64}$/);
   });
 
   test("3. a second up has nothing to do", async () => {
@@ -95,8 +119,8 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     const r = await sb.run(["status"]);
     assert.equal(r.code, 0);
     const lines = r.stdout.split("\n");
-    assert.match(lines[0], /^20261101120000-create-users {3}applied {2}\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
-    assert.match(lines[1], /^20261110093015-add-orders {5}applied {2}\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
+    assert.match(lines[0] ?? "", /^20261101120000-create-users {3}applied {2}\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
+    assert.match(lines[1] ?? "", /^20261110093015-add-orders {5}applied {2}\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
     assert.equal(lines[2], "20261125143000-add-index      pending");
     assert.deepEqual(lines.slice(3), ["", "2 applied, 1 pending", ""]);
   });
@@ -145,7 +169,8 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
   test("5. a failing migration: earlier ones stay, it leaves nothing, later ones are not attempted", async () => {
     await sb.migrations({
       ...Object.fromEntries([CREATE_USERS]),
-      "20261110093015-add-orders.sql": "create table half_done (id int);\ninsert into half_done (user_id) values (1);\n",
+      "20261110093015-add-orders.sql":
+        "create table half_done (id int);\ninsert into half_done (user_id) values (1);\n",
       ...Object.fromEntries([ADD_INDEX]),
     });
     const r = await sb.run(["up"]);
@@ -168,7 +193,10 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
 
     const s = await sb.run(["status"]);
     assert.equal(s.code, 1);
-    assert.match(s.stdout, /Problems:\n {2}changed {7}20261101120000-create-users \(applied \d{4}-\d\d-\d\d, file edited since\)/);
+    assert.match(
+      s.stdout,
+      /Problems:\n {2}changed {7}20261101120000-create-users \(applied \d{4}-\d\d-\d\d, file edited since\)/,
+    );
 
     const r = await sb.run(["up"]);
     assert.equal(r.code, 1);
@@ -281,7 +309,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
       [ADD_ORDERS[0]]: "create table orders (id int, user_id int);\n",
       [ADD_INDEX[0]]: ADD_INDEX[1],
     });
-    const [a, b] = await Promise.all([sb.start(["up"]), sb.start(["up"])]);
+    const [a, b] = await Promise.all([sb.run(["up"]), sb.run(["up"])]);
     assert.equal(a.code, 0, a.output);
     assert.equal(b.code, 0, b.output);
 
@@ -340,7 +368,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     });
     const r = await sb.run(["up"]);
     assert.equal(r.code, 0, r.output);
-    assert.equal((await sb.query("select count(*)::int as n from public.acme_migrations")).rows[0].n, 2);
+    assert.equal(await count("public.acme_migrations"), 2);
   });
 
   test("--table and the config file name the same table", async () => {
@@ -398,14 +426,14 @@ describe("integration: dev commands", { skip: skipIntegration }, () => {
         "",
       ].join("\n"),
     );
-    assert.equal((await sb.query("select count(*)::int as n from users")).rows[0].n, 2);
+    assert.equal(await count("users"), 2);
 
     const { rm } = await import("node:fs/promises");
     await rm(path.join(sb.root, "db/seed.sql"));
     const noSeed = await sb.run(["db", "reset", "--yes"]);
     assert.equal(noSeed.code, 0, noSeed.output);
     assert.match(noSeed.stdout, /No seed file, skipping\.\n$/);
-    assert.equal((await sb.query("select count(*)::int as n from users")).rows[0].n, 0);
+    assert.equal(await count("users"), 0);
   });
 
   test("db reset builds a database that does not exist yet", async () => {
@@ -443,11 +471,16 @@ describe("integration: dev commands", { skip: skipIntegration }, () => {
     assert.equal(missing.code, 1);
     assert.match(missing.stderr, /Seed file not found: db\/seed\.sql/);
 
-    await sb.write({ "db/seed.sql": "insert into users (name) values ('a');\ninsert into users (nme) values ('b');\n" });
+    await sb.write({
+      "db/seed.sql": "insert into users (name) values ('a');\ninsert into users (nme) values ('b');\n",
+    });
     const bad = await sb.run(["db", "seed"]);
     assert.equal(bad.code, 1);
-    assert.match(bad.stderr, /error: column "nme" of relation "users" does not exist \[42703\]\n {2}at db\/seed\.sql:2:/);
-    assert.equal((await sb.query("select count(*)::int as n from users")).rows[0].n, 0, "rolled back");
+    assert.match(
+      bad.stderr,
+      /error: column "nme" of relation "users" does not exist \[42703\]\n {2}at db\/seed\.sql:2:/,
+    );
+    assert.equal(await count("users"), 0, "rolled back");
 
     await sb.write({ "db/seed.sql": "insert into users (name) values ('a');\n" });
     const ok = await sb.run(["db", "seed"]);
@@ -512,7 +545,9 @@ describe("integration: new", { skip: skipIntegration }, () => {
     const second = await sb.run(["new"]);
     const ids = [a, b, second].map((r) => {
       assert.equal(r.code, 0, r.output);
-      return /Created db\/migrations\/(\d{14})/.exec(r.stdout)[1];
+      const id = /Created db\/migrations\/(\d{14})/.exec(r.stdout)?.[1];
+      assert.ok(id, r.stdout);
+      return id;
     });
     assert.equal(new Set(ids).size, 3, ids.join(", "));
   });
@@ -521,7 +556,8 @@ describe("integration: new", { skip: skipIntegration }, () => {
     const r = await sb.run(["new", "Add Users Table!"], { env: { DATABASE_URL: "" } });
     assert.equal(r.code, 0, r.output);
     assert.match(r.stdout, /^Created db\/migrations\/\d{14}-add-users-table\.sql\n$/);
-    const file = /Created (\S+)/.exec(r.stdout)[1];
+    const file = /Created (\S+)/.exec(r.stdout)?.[1];
+    assert.ok(file, r.stdout);
     assert.match(await readFile(path.join(sb.root, file), "utf8"), /acme:no-transaction/);
   });
 
@@ -532,15 +568,14 @@ describe("integration: new", { skip: skipIntegration }, () => {
 });
 
 describe("integration: programmatic API", { skip: skipIntegration }, () => {
-  const load = (overrides) =>
-    loadConfig({ cwd: sb.root, env: { DATABASE_URL: sb.url }, overrides });
+  const load = (overrides?: Settings) => loadConfig({ cwd: sb.root, env: { DATABASE_URL: sb.url }, overrides });
 
   test("loadConfig, ping, up, status", async () => {
     await sb.migrations(three());
     const config = await load();
     assert.equal((await ping(config)).database, sb.name);
 
-    const events = [];
+    const events: string[] = [];
     const result = await up(config, { onEvent: (e) => events.push(e.type) });
     assert.deepEqual(result.applied, [
       "20261101120000-create-users",
@@ -551,16 +586,24 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
 
     const s = await status(config);
     assert.deepEqual(s.problems, []);
-    assert.deepEqual(s.migrations.map((m) => m.state), ["applied", "applied", "applied"]);
-    assert.ok(s.migrations[0].appliedAt instanceof Date);
-    assert.equal(s.migrations[0].path, path.join(sb.root, "db/migrations", CREATE_USERS[0]));
+    assert.deepEqual(
+      s.migrations.map((m) => m.state),
+      ["applied", "applied", "applied"],
+    );
+    assert.ok(s.migrations[0]?.appliedAt instanceof Date);
+    assert.equal(s.migrations[0]?.path, path.join(sb.root, "db/migrations", CREATE_USERS[0]));
   });
 
   test("up throws an AcmeError carrying applied and failed", async () => {
-    await sb.migrations({ [CREATE_USERS[0]]: CREATE_USERS[1], "20261110093015-bad.sql": "select nope;\n", [ADD_INDEX[0]]: ADD_INDEX[1] });
+    await sb.migrations({
+      [CREATE_USERS[0]]: CREATE_USERS[1],
+      "20261110093015-bad.sql": "select nope;\n",
+      [ADD_INDEX[0]]: ADD_INDEX[1],
+    });
     const config = await load();
-    const events = [];
-    await assert.rejects(up(config, { onEvent: (e) => events.push(e) }), (err) => {
+    const events: UpEvent[] = [];
+    await assert.rejects(up(config, { onEvent: (e) => events.push(e) }), (err: unknown) => {
+      assert.ok(err instanceof MigrationFailedError);
       assert.equal(err.name, "AcmeError");
       assert.equal(err.code, "MIGRATION_FAILED");
       assert.deepEqual(err.applied, ["20261101120000-create-users"]);
@@ -568,7 +611,10 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
       assert.equal(err.remaining, 1);
       return true;
     });
-    assert.deepEqual(events.map((e) => e.type), ["applied", "failed"]);
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["applied", "failed"],
+    );
   });
 
   test("up with drift throws DRIFT with the problems and runs nothing", async () => {
@@ -576,9 +622,13 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
     const config = await load();
     await up(config);
     await writeFile(path.join(sb.root, "db/migrations", CREATE_USERS[0]), "select 1;\n");
-    await assert.rejects(up(config), (err) => {
+    await assert.rejects(up(config), (err: unknown) => {
+      assert.ok(err instanceof HistoryError);
       assert.equal(err.code, "DRIFT");
-      assert.deepEqual(err.problems.map((p) => p.kind), ["changed"]);
+      assert.deepEqual(
+        err.problems.map((p) => p.kind),
+        ["changed"],
+      );
       return true;
     });
   });
@@ -588,7 +638,7 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
     await sb.write({ "db/seed.sql": "insert into users (name) values ('ada');\n" });
     const config = await load();
     await up(config);
-    const events = [];
+    const events: string[] = [];
     const result = await reset(config, { force: false, onEvent: (e) => events.push(e.type) });
     assert.equal(result.dropped, true);
     assert.equal(result.seeded, true);

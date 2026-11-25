@@ -8,25 +8,34 @@
     "node": ">=22"
   },
   "bin": {
-    "acme": "bin/acme.js"
+    "acme": "dist/bin.js"
   },
   "exports": {
-    ".": "./src/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "files": [
-    "bin",
-    "src",
+    "dist",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
-    "fmt": "prettier --write src"
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "pnpm clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "pnpm build && node --test \"test/**/*.test.ts\"",
+    "fmt": "prettier --write src",
+    "prepack": "pnpm build"
   },
   "dependencies": {
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.14.0+sha512.c18ba6d87993d3d164cb5e8948f32b2c06ee854487e06cd8d86781342fb3e5bb4634367034711e86802baa9c37bea906ce1929ad08d70884c97d801df13389a6"
 }

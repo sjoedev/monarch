@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { after, describe, test } from "node:test";
-import { main } from "../src/cli.js";
+import { main, type Io } from "../src/cli.ts";
 
-const dirs = [];
-async function tempDir() {
+const dirs: string[] = [];
+async function tempDir(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "acme-cli-"));
   dirs.push(dir);
   return dir;
@@ -15,7 +15,7 @@ async function tempDir() {
 after(() => Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))));
 
 /** Runs main() with captured output. */
-async function run(argv, { env = {}, stdin, cwd } = {}) {
+async function run(argv: string[], { env = {}, stdin, cwd }: Pick<Io, "env" | "stdin" | "cwd"> = {}) {
   let stdout = "";
   let stderr = "";
   const code = await main(argv, {
@@ -29,9 +29,8 @@ async function run(argv, { env = {}, stdin, cwd } = {}) {
 }
 
 /** A stdin that looks like a terminal and answers prompts with `answer`. */
-function terminal(answer) {
-  const stream = new PassThrough();
-  stream.isTTY = true;
+function terminal(answer: string) {
+  const stream = Object.assign(new PassThrough(), { isTTY: true });
   stream.end(`${answer}\n`);
   return stream;
 }

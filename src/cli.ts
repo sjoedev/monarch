@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
+import { once } from "node:events";
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { checkTarget, createDatabase, dropDatabase, reset, seed } from "./admin.js";
-import { loadConfig, scrub } from "./config.js";
-import { DEBUG_ENV, NAME } from "./constants.js";
-import { ping } from "./db.js";
-import { AcmeError } from "./errors.js";
-import { status, up } from "./migrate.js";
-import { newMigration } from "./index.js";
+import { checkTarget, createDatabase, dropDatabase, reset, seed, type ResetEvent } from "./admin.ts";
+import { loadConfig, scrub, type Config } from "./config.ts";
+import { DEBUG_ENV, NAME } from "./constants.ts";
+import { ping } from "./db.ts";
+import { AcmeError } from "./errors.ts";
+import { newMigration } from "./index.ts";
+import { MigrationFailedError, status, up, type UpEvent } from "./migrate.ts";
 
 const OPTIONS = {
   dir: { type: "string" },
@@ -22,7 +23,7 @@ const OPTIONS = {
   to: { type: "string" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
-};
+} as const;
 
 const USAGE = `Usage: ${NAME} <command> [options]
 
@@ -52,31 +53,38 @@ Options:
 `;
 
 /** Flags that only make sense for one command. */
-const COMMAND_FLAGS = { check: "status", to: "up" };
+const COMMAND_FLAGS = { check: "status", to: "up" } as const;
 
-/** Error codes that mean the tool was called wrongly (exit code 2). */
-const isUsageError = (err) => err instanceof AcmeError && err.code === "USAGE";
+const DB_COMMANDS = ["create", "drop", "seed", "reset"] as const;
+type DbCommand = (typeof DB_COMMANDS)[number];
 
-/** @param {Date} date */
-const formatTimestamp = (date) => `${date.toISOString().slice(0, 19).replace("T", " ")}Z`;
+type Flags = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true; strict: true }>>["values"];
+
+/** Where the CLI reads from and writes to. Everything defaults to the process. */
+export interface Io {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  stdout?: { write(text: string): unknown };
+  stderr?: { write(text: string): unknown };
+  stdin?: NodeJS.ReadableStream & { isTTY?: boolean };
+}
+
+/** @param date `YYYY-MM-DD HH:MM:SSZ` */
+const formatTimestamp = (date: Date) => `${date.toISOString().slice(0, 19).replace("T", " ")}Z`;
+
+const isUsageError = (err: unknown) => err instanceof AcmeError && err.code === "USAGE";
 
 /**
  * Runs the CLI and returns the exit code. The only place that prints.
- * @param {string[]} argv
- * @param {object} [io]
- * @param {string} [io.cwd]
- * @param {NodeJS.ProcessEnv} [io.env]
- * @param {{ write(s: string): unknown }} [io.stdout]
- * @param {{ write(s: string): unknown }} [io.stderr]
- * @param {NodeJS.ReadableStream & { isTTY?: boolean }} [io.stdin]
- * @returns {Promise<number>}
  */
-export async function main(argv, io = {}) {
+export async function main(argv: string[], io: Io = {}): Promise<number> {
   const { cwd = process.cwd(), env = process.env, stdout = process.stdout, stderr = process.stderr } = io;
   const stdin = io.stdin ?? process.stdin;
 
-  let connectionString;
-  const emit = (stream, text) => stream.write(`${scrub(text, connectionString)}\n`);
+  // Set once the config is loaded, so everything printed afterwards is scrubbed.
+  let connectionString: string | undefined;
+  const emit = (stream: { write(text: string): unknown }, text: string) =>
+    stream.write(`${scrub(text, connectionString)}\n`);
   const out = (text = "") => emit(stdout, text);
   const err = (text = "") => emit(stderr, text);
 
@@ -86,12 +94,12 @@ export async function main(argv, io = {}) {
     return report(error);
   }
 
-  async function run() {
+  async function run(): Promise<number> {
     let parsed;
     try {
       parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
     } catch (e) {
-      throw new AcmeError("USAGE", e.message);
+      throw new AcmeError("USAGE", e instanceof Error ? e.message : String(e));
     }
     const { values: flags, positionals } = parsed;
 
@@ -100,7 +108,7 @@ export async function main(argv, io = {}) {
       return 0;
     }
     if (flags.version) {
-      const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+      const pkg: { version: string } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
       out(pkg.version);
       return 0;
     }
@@ -108,12 +116,12 @@ export async function main(argv, io = {}) {
     const [command, ...rest] = positionals;
     if (!command) throw new AcmeError("USAGE", "Missing command.");
     for (const [flag, owner] of Object.entries(COMMAND_FLAGS)) {
-      if (flags[flag] !== undefined && command !== owner) {
+      if (flags[flag as keyof typeof COMMAND_FLAGS] !== undefined && command !== owner) {
         throw new AcmeError("USAGE", `Unknown option '--${flag}' for \`${command}\`.`);
       }
     }
 
-    const load = async () => {
+    const load = async (): Promise<Config> => {
       const config = await loadConfig({
         cwd,
         env,
@@ -136,7 +144,7 @@ export async function main(argv, io = {}) {
         return cmdPing(await load());
       case "status":
         expectArgs(command, rest, 0);
-        return cmdStatus(await load(), flags.check);
+        return cmdStatus(await load(), flags.check ?? false);
       case "new":
         expectArgs(command, rest, 0, 1);
         return cmdNew(await load(), rest[0]);
@@ -145,10 +153,10 @@ export async function main(argv, io = {}) {
         return cmdUp(await load(), flags.to);
       case "db": {
         const [sub, ...extra] = rest;
-        if (!["create", "drop", "seed", "reset"].includes(sub)) {
+        if (!isDbCommand(sub)) {
           throw new AcmeError(
             "USAGE",
-            sub ? `Unknown db command '${sub}'.` : "Missing db command (create, drop, seed or reset).",
+            sub ? `Unknown db command '${sub}'.` : `Missing db command (${DB_COMMANDS.join(", ")}).`,
           );
         }
         expectArgs(`db ${sub}`, extra, 0);
@@ -159,44 +167,43 @@ export async function main(argv, io = {}) {
     }
   }
 
-  function expectArgs(command, args, min, max = min) {
+  function isDbCommand(value: string | undefined): value is DbCommand {
+    return DB_COMMANDS.some((c) => c === value);
+  }
+
+  function expectArgs(command: string, args: string[], min: number, max = min): void {
     if (args.length < min) throw new AcmeError("USAGE", `Missing argument for \`${command}\`.`);
     if (args.length > max) throw new AcmeError("USAGE", `Unexpected argument '${args[max]}' for \`${command}\`.`);
   }
 
   /** Prints a failure and returns the exit code. */
-  function report(error) {
+  function report(error: unknown): number {
     if (isUsageError(error)) {
-      err(`error: ${error.message}`);
+      err(`error: ${(error as AcmeError).message}`);
       err();
       err(USAGE.trimEnd());
       return 2;
     }
-    if (error instanceof AcmeError) {
-      if (error.code === "MIGRATION_FAILED") {
-        err();
-        err(`error: ${error.message}`);
-        err();
-        const failed = `${error.applied.length} applied, 1 failed.`;
-        err(error.remaining > 0 ? `${failed} Later migrations were not attempted.` : failed);
-      } else if (error.code === "NOT_CONFIRMED" && error.aborted) {
-        err("Aborted.");
-      } else {
-        err(`error: ${error.message}`);
-      }
-      return 1;
+    if (error instanceof MigrationFailedError) {
+      err();
+      err(`error: ${error.message}`);
+      err();
+      const failed = `${error.applied.length} applied, 1 failed.`;
+      err(error.remaining > 0 ? `${failed} Later migrations were not attempted.` : failed);
+    } else if (error instanceof AcmeError) {
+      err(error.code === "ABORTED" ? error.message : `error: ${error.message}`);
+    } else {
+      err(`error: ${error instanceof Error ? error.message : String(error)}`);
+      if (env[DEBUG_ENV] === "1" && error instanceof Error && error.stack) err(error.stack);
     }
-    err(`error: ${error?.message ?? error}`);
-    if (env[DEBUG_ENV] === "1" && error?.stack) err(error.stack);
     return 1;
   }
 
   /**
    * Asks before a destructive command. Without a terminal, `--yes` is required.
-   * @param {string} question
-   * @param {{ database: string, verb: string }} what
+   * @param question what will happen, such as `This will DROP app on localhost:5432.`
    */
-  async function confirm(question, { database, verb }, { yes }) {
+  async function confirm(question: string, { database, verb }: { database: string; verb: string }, yes?: boolean) {
     if (yes) return;
     if (!stdin.isTTY) {
       throw new AcmeError(
@@ -204,28 +211,32 @@ export async function main(argv, io = {}) {
         `Refusing to ${verb} ${database} without confirmation: not running in a terminal. Pass --yes to continue.`,
       );
     }
-    const rl = readline.createInterface({ input: stdin, output: stdout });
+    stdout.write(`${question} Continue? [y/N] `);
+    const rl = readline.createInterface({ input: stdin });
     try {
-      const answer = (await rl.question(`${question} Continue? [y/N] `)).trim().toLowerCase();
-      if (answer === "y" || answer === "yes") return;
+      // Input that ends without an answer (Ctrl-D) counts as no.
+      const asked = rl.question("");
+      asked.catch(() => {});
+      const answer = await Promise.race([asked, once(rl, "close").then(() => "")]);
+      if (["y", "yes"].includes(answer.trim().toLowerCase())) return;
     } finally {
       rl.close();
     }
-    throw new AcmeError("NOT_CONFIRMED", "Aborted.", { aborted: true });
+    throw new AcmeError("ABORTED", "Aborted.");
   }
 
-  async function cmdPing(config) {
+  async function cmdPing(config: Config): Promise<number> {
     const result = await ping(config);
     out(`Connected to ${result.target} (PostgreSQL ${result.version}) ✅`);
     return 0;
   }
 
-  async function cmdStatus(config, check) {
+  async function cmdStatus(config: Config, check: boolean): Promise<number> {
     const { migrations, problems } = await status(config);
     const width = Math.max(0, ...migrations.map((m) => m.stem.length)) + 3;
     for (const m of migrations) {
       out(
-        m.state === "applied"
+        m.appliedAt
           ? `${m.stem.padEnd(width)}applied  ${formatTimestamp(m.appliedAt)}`
           : `${m.stem.padEnd(width)}pending`,
       );
@@ -244,24 +255,40 @@ export async function main(argv, io = {}) {
     return problems.length > 0 || (check && pending > 0) ? 1 : 0;
   }
 
-  async function cmdNew(config, name) {
+  async function cmdNew(config: Config, name: string | undefined): Promise<number> {
     const created = await newMigration(config, { name });
     out(`Created ${created.relativePath}`);
     return 0;
   }
 
-  /** Prints progress lines as `up` works. */
-  function progress(event) {
-    if (event.type === "waiting_for_lock") out(`Waiting for another ${NAME} process to finish...`);
-    else if (event.type === "applied") out(`${event.stem} applied ✅`);
-    else if (event.type === "failed") out(`${event.stem} ERROR ❌`);
-    else if (event.type === "dropped") out(`Dropped ${event.database}`);
-    else if (event.type === "created") out(`Created ${event.database}`);
-    else if (event.type === "seeded") out(`Seeded from ${event.file} ✅`);
-    else if (event.type === "seed_skipped") out("No seed file, skipping.");
+  /** Prints progress lines as `up` and `db reset` work. */
+  function progress(event: UpEvent | ResetEvent): void {
+    switch (event.type) {
+      case "waiting_for_lock":
+        out(`Waiting for another ${NAME} process to finish...`);
+        break;
+      case "applied":
+        out(`${event.stem} applied ✅`);
+        break;
+      case "failed":
+        out(`${event.stem} ERROR ❌`);
+        break;
+      case "dropped":
+        out(`Dropped ${event.database}`);
+        break;
+      case "created":
+        out(`Created ${event.database}`);
+        break;
+      case "seeded":
+        out(`Seeded from ${event.file} ✅`);
+        break;
+      case "seed_skipped":
+        out("No seed file, skipping.");
+        break;
+    }
   }
 
-  async function cmdUp(config, to) {
+  async function cmdUp(config: Config, to: string | undefined): Promise<number> {
     const result = await up(config, { to, onEvent: progress });
     if (result.alreadyApplied) {
       out(`${result.alreadyApplied} is already applied. Nothing to do.`);
@@ -273,9 +300,8 @@ export async function main(argv, io = {}) {
     return 0;
   }
 
-  async function cmdDb(config, sub, flags) {
-    const force = Boolean(flags.force);
-    const options = { force, onEvent: progress };
+  async function cmdDb(config: Config, sub: DbCommand, flags: Flags): Promise<number> {
+    const force = flags.force ?? false;
     switch (sub) {
       case "create": {
         const { database } = await createDatabase(config, { force });
@@ -287,7 +313,7 @@ export async function main(argv, io = {}) {
         await confirm(
           `This will DROP ${target.database} on ${target.host}:${target.port}.`,
           { database: target.database, verb: "drop" },
-          { yes: flags.yes },
+          flags.yes,
         );
         const { database, dropped } = await dropDatabase(config, { force });
         out(dropped ? `Dropped ${database}` : `Database ${database} does not exist.`);
@@ -303,9 +329,9 @@ export async function main(argv, io = {}) {
         await confirm(
           `This will DROP and recreate ${target.database} on ${target.host}:${target.port}.`,
           { database: target.database, verb: "reset" },
-          { yes: flags.yes },
+          flags.yes,
         );
-        await reset(config, options);
+        await reset(config, { force, onEvent: progress });
         return 0;
       }
     }

@@ -7,14 +7,15 @@ import {
   checksum,
   createMigrationFile,
   discoverMigrations,
+  FileErrors,
   formatId,
   hasNoTransactionDirective,
   normalize,
   parseFilename,
   slugify,
-} from "../src/files.js";
+} from "../src/files.ts";
 
-const dirs = [];
+const dirs: string[] = [];
 async function tempDir() {
   const dir = await mkdtemp(path.join(tmpdir(), "acme-files-"));
   dirs.push(dir);
@@ -113,7 +114,7 @@ describe("hasNoTransactionDirective", () => {
 });
 
 describe("discoverMigrations", () => {
-  async function project(files) {
+  async function project(files: Record<string, string | null>): Promise<string> {
     const root = await tempDir();
     const dir = path.join(root, "migrations");
     await mkdir(dir);
@@ -135,13 +136,13 @@ describe("discoverMigrations", () => {
       found.map((m) => m.stem),
       ["20261101120000-create-users", "20261110093015-add-orders", "20261118170422"],
     );
-    assert.equal(found[1].text, "select 2;\n");
-    assert.equal(found[1].checksum, checksum("select 2;\n"));
+    assert.equal(found[1]?.text, "select 2;\n");
+    assert.equal(found[1]?.checksum, checksum("select 2;\n"));
     assert.deepEqual(
       found.map((m) => m.noTransaction),
       [false, false, true],
     );
-    assert.equal(found[2].name, "");
+    assert.equal(found[2]?.name, "");
   });
 
   test("ignores non-.sql files and subdirectories", async () => {
@@ -174,7 +175,8 @@ describe("discoverMigrations", () => {
 
   test("reports every file problem at once", async () => {
     const dir = await project({ "bad.sql": "", "also-bad.sql": "" });
-    await assert.rejects(discoverMigrations(dir), (err) => {
+    await assert.rejects(discoverMigrations(dir), (err: unknown) => {
+      assert.ok(err instanceof FileErrors);
       assert.equal(err.errors.length, 2);
       assert.match(err.message, /also-bad\.sql/);
       assert.match(err.message, /bad\.sql/);

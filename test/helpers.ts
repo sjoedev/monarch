@@ -4,31 +4,66 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
-import { withDatabase } from "../src/config.js";
-import { TEST_URL_ENV } from "../src/constants.js";
+import { withDatabase } from "../src/config.ts";
+import { TEST_URL_ENV } from "../src/constants.ts";
 
-const BIN = path.resolve(import.meta.dirname, "..", "bin", "acme.js");
+/** The built CLI. `pnpm test` builds it first. */
+const BIN = path.resolve(import.meta.dirname, "..", "dist", "bin.js");
 
 /** Connection string of the Postgres used for integration tests, if any. */
 export const adminUrl = process.env[TEST_URL_ENV];
 
 /** Pass as the `skip` option of integration suites. */
-export const skipIntegration = adminUrl ? false : `${TEST_URL_ENV} is not set; skipping integration tests`;
+export const skipIntegration: string | false = adminUrl
+  ? false
+  : `${TEST_URL_ENV} is not set; skipping integration tests`;
 
 if (!adminUrl) console.warn(`NOTICE: ${TEST_URL_ENV} is not set; integration tests are skipped.`);
 
-/**
- * A throwaway database plus a temp project directory, both removed by `cleanup`.
- * @param {{ createDatabase?: boolean }} [opts]
- */
-export async function createSandbox({ createDatabase = true } = {}) {
-  const name = `acme_test_${randomBytes(6).toString("hex")}`;
-  const url = withDatabase(adminUrl, name);
-  const root = await mkdtemp(path.join(tmpdir(), "acme-it-"));
-  const clients = [];
+export interface CliResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+  /** stdout followed by stderr. */
+  output: string;
+}
 
-  const admin = async (sql) => {
-    const client = new pg.Client({ connectionString: withDatabase(adminUrl, "postgres") });
+export interface RunOptions {
+  env?: Record<string, string>;
+}
+
+/** A throwaway database plus a temp project directory, both removed by `cleanup`. */
+export interface Sandbox {
+  /** Database name. */
+  name: string;
+  /** Connection string for the database. */
+  url: string;
+  /** Project root. */
+  root: string;
+  /** Writes files relative to the project root. */
+  write(files: Record<string, string>): Promise<void>;
+  /** Writes migrations under db/migrations. */
+  migrations(files: Record<string, string>): Promise<void>;
+  /** Runs the CLI as a child process, with stdin closed (not a terminal). */
+  run(args: string[], options?: RunOptions): Promise<CliResult>;
+  /** Runs a query against the sandbox database. */
+  query<R extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, params?: unknown[]): Promise<pg.QueryResult<R>>;
+  /** A connection kept open until cleanup. */
+  openConnection(): Promise<pg.Client>;
+  databaseExists(): Promise<boolean>;
+  cleanup(): Promise<void>;
+}
+
+export async function createSandbox({ createDatabase = true } = {}): Promise<Sandbox> {
+  if (!adminUrl) throw new Error(`${TEST_URL_ENV} is not set`);
+  const base = adminUrl;
+  const name = `acme_test_${randomBytes(6).toString("hex")}`;
+  const url = withDatabase(base, name);
+  const root = await mkdtemp(path.join(tmpdir(), "acme-it-"));
+  const clients: pg.Client[] = [];
+
+  const admin = async (sql: string) => {
+    const client = new pg.Client({ connectionString: withDatabase(base, "postgres") });
     await client.connect();
     try {
       return await client.query(sql);
@@ -38,11 +73,10 @@ export async function createSandbox({ createDatabase = true } = {}) {
   };
   if (createDatabase) await admin(`create database "${name}"`);
 
-  const sandbox = {
+  const sandbox: Sandbox = {
     name,
     url,
     root,
-    /** Writes files relative to the project root. */
     async write(files) {
       for (const [rel, content] of Object.entries(files)) {
         const file = path.join(root, rel);
@@ -50,14 +84,9 @@ export async function createSandbox({ createDatabase = true } = {}) {
         await writeFile(file, content);
       }
     },
-    /** Writes migrations under db/migrations. */
     migrations: (files) =>
       sandbox.write(Object.fromEntries(Object.entries(files).map(([n, c]) => [`db/migrations/${n}`, c]))),
-    /** Runs the CLI as a child process. */
-    run: (args, { env = {}, input } = {}) => runCli(args, { cwd: root, env: { DATABASE_URL: url, ...env }, input }),
-    /** Starts the CLI and returns a promise without waiting. */
-    start: (args, { env = {} } = {}) => runCli(args, { cwd: root, env: { DATABASE_URL: url, ...env } }),
-    /** Runs a query against the sandbox database. */
+    run: (args, { env = {} } = {}) => runCli(args, { cwd: root, env: { DATABASE_URL: url, ...env } }),
     async query(sql, params) {
       const client = new pg.Client({ connectionString: url });
       await client.connect();
@@ -67,7 +96,6 @@ export async function createSandbox({ createDatabase = true } = {}) {
         await client.end();
       }
     },
-    /** A connection kept open until cleanup. */
     async openConnection() {
       const client = new pg.Client({ connectionString: url });
       client.on("error", () => {});
@@ -88,27 +116,26 @@ export async function createSandbox({ createDatabase = true } = {}) {
   return sandbox;
 }
 
-/**
- * @param {string[]} args
- * @param {{ cwd: string, env?: Record<string, string>, input?: string }} opts
- * @returns {Promise<{ code: number, stdout: string, stderr: string, output: string }>}
- */
-export function runCli(args, { cwd, env = {}, input }) {
+export function runCli(
+  args: string[],
+  { cwd, env = {} }: { cwd: string; env?: Record<string, string> },
+): Promise<CliResult> {
   return new Promise((resolve) => {
     const child = execFile(
       process.execPath,
       [BIN, ...args],
       { cwd, env: { ...cleanEnv(), ...env }, encoding: "utf8" },
       (error, stdout, stderr) => {
-        resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr, output: stdout + stderr });
+        const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
+        resolve({ code, stdout, stderr, output: stdout + stderr });
       },
     );
-    child.stdin.end(input ?? "");
+    child.stdin?.end();
   });
 }
 
 /** The parent environment minus anything that would change CLI behaviour. */
-function cleanEnv() {
+function cleanEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   delete env.DATABASE_URL;
   delete env.ACME_DEBUG;

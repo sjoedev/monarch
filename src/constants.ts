@@ -7,7 +7,7 @@ export const DEFAULT_TABLE = "acme_migrations";
 export const DEFAULT_DIR = "db";
 export const DEFAULT_ENV_FILE = ".env";
 export const DEFAULT_URL_ENV = "DATABASE_URL";
-export const DEFAULT_ALLOWED_HOSTS = ["localhost", "127.0.0.1", "::1"];
+export const DEFAULT_ALLOWED_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "::1"];
 
 /** Header line that opts a migration out of its transaction. */
 export const NO_TRANSACTION_DIRECTIVE = `-- ${NAME}:no-transaction`;
@@ -19,4 +19,4 @@ export const DEBUG_ENV = `${NAME.toUpperCase()}_DEBUG`;
 export const TEST_URL_ENV = `${NAME.toUpperCase()}_TEST_DATABASE_URL`;
 
 /** Databases the dev commands never drop, even with --force. */
-export const PROTECTED_DATABASES = ["postgres", "template0", "template1"];
+export const PROTECTED_DATABASES: readonly string[] = ["postgres", "template0", "template1"];

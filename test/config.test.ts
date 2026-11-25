@@ -11,10 +11,11 @@ import {
   requireConnectionString,
   scrub,
   withDatabase,
-} from "../src/config.js";
+} from "../src/config.ts";
+import { AcmeError } from "../src/errors.ts";
 
-const dirs = [];
-async function project(files = {}) {
+const dirs: string[] = [];
+async function project(files: Record<string, string> = {}): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "acme-config-"));
   dirs.push(dir);
   for (const [name, content] of Object.entries(files)) {
@@ -85,14 +86,14 @@ describe("defaults and precedence", () => {
   test("the result is frozen", async () => {
     const c = await loadConfig({ cwd: await project(), env: noEnv });
     assert.throws(() => {
-      c.dir = "x";
+      (c as { dir: string }).dir = "x";
     }, TypeError);
-    assert.throws(() => c.allowedHosts.push("evil"), TypeError);
+    assert.throws(() => (c.allowedHosts as string[]).push("evil"), TypeError);
   });
 });
 
 describe("validation", () => {
-  const bad = async (settings, pattern) => {
+  const bad = async (settings: unknown, pattern: RegExp) => {
     const cwd = await project({ "acme.json": typeof settings === "string" ? settings : JSON.stringify(settings) });
     await assert.rejects(loadConfig({ cwd, env: noEnv }), { code: "CONFIG_INVALID", message: pattern });
   };
@@ -120,11 +121,14 @@ describe("validation", () => {
   });
 
   test("parseTableName", () => {
-    assert.deepEqual({ ...parseTableName("ops.acme_migrations") }, {
-      schema: "ops",
-      name: "acme_migrations",
-      display: "ops.acme_migrations",
-    });
+    assert.deepEqual(
+      { ...parseTableName("ops.acme_migrations") },
+      {
+        schema: "ops",
+        name: "acme_migrations",
+        display: "ops.acme_migrations",
+      },
+    );
     assert.equal(parseTableName("_t1").schema, null);
     for (const badName of ["", "1a", "a-b", "a.b.c", ".a", "a.", 'a"b', "a b", "é"]) {
       assert.throws(() => parseTableName(badName), { code: "CONFIG_INVALID" }, badName);
@@ -189,8 +193,14 @@ describe("resolving the connection string", () => {
 
 describe("redaction", () => {
   test("describeConnection shows user@host:port/database only", () => {
-    assert.equal(describeConnection("postgres://app:s3cret@localhost:5432/app_dev").target, "app@localhost:5432/app_dev");
-    assert.equal(describeConnection("postgresql://app:s3cret@db.example.com/x?sslmode=require").target, "app@db.example.com:5432/x");
+    assert.equal(
+      describeConnection("postgres://app:s3cret@localhost:5432/app_dev").target,
+      "app@localhost:5432/app_dev",
+    );
+    assert.equal(
+      describeConnection("postgresql://app:s3cret@db.example.com/x?sslmode=require").target,
+      "app@db.example.com:5432/x",
+    );
     assert.equal(describeConnection("postgres://localhost/x").target, "localhost:5432/x");
     assert.equal(describeConnection("postgres://a%40b:p%2Fw@[::1]:6000/d%20b").target, "a@b@::1:6000/d b");
   });
@@ -208,24 +218,34 @@ describe("redaction", () => {
   });
 
   test("an invalid URL is reported without echoing it", () => {
-    assert.throws(() => describeConnection("not a url with secret"), (err) => {
-      assert.equal(err.code, "URL_INVALID");
-      assert.ok(!err.message.includes("secret"));
-      return true;
-    });
+    assert.throws(
+      () => describeConnection("not a url with secret"),
+      (err: unknown) => {
+        assert.ok(err instanceof AcmeError);
+        assert.equal(err.code, "URL_INVALID");
+        assert.ok(!err.message.includes("secret"));
+        return true;
+      },
+    );
   });
 
   test("scrub removes the URL and password forms but leaves the user alone", () => {
     const cs = "postgres://postgres:postgres@localhost:5432/app";
     assert.equal(scrub(`failed: ${cs}`, cs), "failed: postgres@localhost:5432/app");
-    assert.equal(scrub('password authentication failed for user "postgres"', cs), 'password authentication failed for user "postgres"');
+    assert.equal(
+      scrub('password authentication failed for user "postgres"', cs),
+      'password authentication failed for user "postgres"',
+    );
     assert.equal(scrub("dsn postgres:postgres@x", cs), "dsn postgres:***@x");
     const q = "postgres://u@h/d?password=hunter2";
     assert.equal(scrub("x password=hunter2 y", q), "x password=*** y");
   });
 
   test("withDatabase swaps only the database", () => {
-    assert.equal(withDatabase("postgres://u:p@h:1/app?sslmode=require", "postgres"), "postgres://u:p@h:1/postgres?sslmode=require");
+    assert.equal(
+      withDatabase("postgres://u:p@h:1/app?sslmode=require", "postgres"),
+      "postgres://u:p@h:1/postgres?sslmode=require",
+    );
     assert.equal(describeConnection(withDatabase("postgres://u:p@h/app", "template1")).database, "template1");
   });
 });

@@ -1,41 +1,54 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { NO_TRANSACTION_DIRECTIVE } from "./constants.js";
-import { AcmeError } from "./errors.js";
+import { NO_TRANSACTION_DIRECTIVE } from "./constants.ts";
+import { AcmeError, hasErrnoCode } from "./errors.ts";
 
 const FILENAME = /^(\d{14})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?\.sql$/;
 
-/**
- * @typedef {object} MigrationFile
- * @property {string} id            14-digit UTC timestamp
- * @property {string} name          slug, or "" when unnamed
- * @property {string} stem          filename without `.sql`
- * @property {string} path          absolute path
- * @property {string} text          normalized contents
- * @property {string} checksum      sha256 hex of `text`
- * @property {boolean} noTransaction
- */
+export interface MigrationName {
+  /** 14-digit UTC timestamp. */
+  id: string;
+  /** Slug, or "" when unnamed. */
+  name: string;
+  /** Filename without `.sql`. */
+  stem: string;
+}
+
+export interface MigrationFile extends MigrationName {
+  /** Absolute path. */
+  path: string;
+  /** Normalized contents. */
+  text: string;
+  /** SHA-256 hex of `text`. */
+  checksum: string;
+  noTransaction: boolean;
+}
+
+/** Several problems with the files in the migrations directory, reported together. */
+export class FileErrors extends AcmeError {
+  readonly errors: readonly AcmeError[];
+
+  constructor(errors: readonly [AcmeError, ...AcmeError[]]) {
+    super(errors[0].code, errors.map((e) => e.message).join("\n"));
+    this.errors = errors;
+  }
+}
 
 /**
  * Normalizes file contents before hashing or running: strips a leading BOM and
  * converts CRLF and lone CR to LF.
- * @param {string} text
  */
-export function normalize(text) {
+export function normalize(text: string): string {
   return text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
 }
 
-/** @param {string} normalizedText */
-export function checksum(normalizedText) {
+export function checksum(normalizedText: string): string {
   return createHash("sha256").update(normalizedText, "utf8").digest("hex");
 }
 
-/**
- * Reads a file as UTF-8 and normalizes it.
- * @param {string} file
- */
-export async function readNormalized(file) {
+/** Reads a file as UTF-8 and normalizes it. */
+export async function readNormalized(file: string): Promise<string> {
   return normalize(await readFile(file, "utf8"));
 }
 
@@ -43,9 +56,8 @@ export async function readNormalized(file) {
  * Turns a free-form name into a slug. Returns "" for an empty or missing name
  * (an unnamed migration). Throws a usage error when a non-empty name has no
  * usable characters.
- * @param {string|undefined} input
  */
-export function slugify(input) {
+export function slugify(input: string | undefined): string {
   if (input === undefined || input === "") return "";
   const slug = input
     .toLowerCase()
@@ -60,22 +72,18 @@ export function slugify(input) {
   return slug;
 }
 
-/**
- * @param {string} filename
- * @returns {{ id: string, name: string, stem: string } | null}
- */
-export function parseFilename(filename) {
+export function parseFilename(filename: string): MigrationName | null {
   const match = FILENAME.exec(filename);
   if (!match) return null;
-  return { id: match[1], name: match[2] ?? "", stem: filename.slice(0, -".sql".length) };
+  return { id: match[1] as string, name: match[2] ?? "", stem: filename.slice(0, -".sql".length) };
 }
 
 /**
  * True when the leading comment block holds the exact no-transaction line.
  * Scanning stops at the first line that is neither blank nor a `--` comment.
- * @param {string} text normalized contents
+ * @param text normalized contents
  */
-export function hasNoTransactionDirective(text) {
+export function hasNoTransactionDirective(text: string): boolean {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (line === "") continue;
@@ -88,15 +96,14 @@ export function hasNoTransactionDirective(text) {
 /**
  * Finds, reads and validates every migration. All file problems are collected
  * and thrown together, so the user can fix them in one pass.
- * @param {string} migrationsDir
- * @returns {Promise<MigrationFile[]>} in ID order
+ * @returns the migrations in ID order
  */
-export async function discoverMigrations(migrationsDir) {
-  let entries;
+export async function discoverMigrations(migrationsDir: string): Promise<MigrationFile[]> {
+  let entries: string[];
   try {
     entries = await readdir(migrationsDir);
   } catch (err) {
-    if (err.code === "ENOENT" || err.code === "ENOTDIR") {
+    if (hasErrnoCode(err, "ENOENT") || hasErrnoCode(err, "ENOTDIR")) {
       throw new AcmeError(
         "MIGRATION_DIR_MISSING",
         `Migrations directory not found: ${migrationsDir}. Run \`acme new\` to create it.`,
@@ -105,12 +112,9 @@ export async function discoverMigrations(migrationsDir) {
     throw err;
   }
 
-  /** @type {AcmeError[]} */
-  const problems = [];
-  /** @type {Map<string, string>} id -> filename */
-  const seen = new Map();
-  /** @type {MigrationFile[]} */
-  const migrations = [];
+  const problems: AcmeError[] = [];
+  const seen = new Map<string, string>(); // id -> filename
+  const migrations: MigrationFile[] = [];
 
   for (const filename of entries.sort()) {
     if (!filename.endsWith(".sql")) continue;
@@ -128,9 +132,10 @@ export async function discoverMigrations(migrationsDir) {
       );
       continue;
     }
-    if (seen.has(parsed.id)) {
+    const duplicateOf = seen.get(parsed.id);
+    if (duplicateOf !== undefined) {
       problems.push(
-        new AcmeError("DUPLICATE_ID", `Duplicate migration ID ${parsed.id}: ${seen.get(parsed.id)} and ${filename}.`),
+        new AcmeError("DUPLICATE_ID", `Duplicate migration ID ${parsed.id}: ${duplicateOf} and ${filename}.`),
       );
       continue;
     }
@@ -146,53 +151,39 @@ export async function discoverMigrations(migrationsDir) {
     });
   }
 
-  if (problems.length === 1) throw problems[0];
-  if (problems.length > 1) {
-    throw new AcmeError(problems[0].code, problems.map((p) => p.message).join("\n"), {
-      errors: problems,
-    });
-  }
+  const [first, ...rest] = problems;
+  if (first) throw rest.length === 0 ? first : new FileErrors([first, ...rest]);
   return migrations.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/**
- * `YYYYMMDDHHMMSS` in UTC.
- * @param {Date} date
- */
-export function formatId(date) {
+/** `YYYYMMDDHHMMSS` in UTC. */
+export function formatId(date: Date): string {
   return date.toISOString().slice(0, 19).replace(/[-T:]/g, "");
 }
 
-/**
- * @param {string} id
- * @returns {Date}
- */
-function parseId(id) {
-  const [, y, mo, d, h, mi, s] = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(id);
-  return new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s));
+function parseId(id: string): Date {
+  const part = (start: number, end: number) => Number(id.slice(start, end));
+  return new Date(Date.UTC(part(0, 4), part(4, 6) - 1, part(6, 8), part(8, 10), part(10, 12), part(12, 14)));
 }
 
 /**
  * IDs already taken in a directory, going by filename prefix only so that
  * files with otherwise bad names still reserve their ID.
- * @param {string} migrationsDir
- * @returns {Promise<Set<string>>}
  */
-async function takenIds(migrationsDir) {
+async function takenIds(migrationsDir: string): Promise<Set<string>> {
   try {
     const names = await readdir(migrationsDir);
-    return new Set(names.map((n) => /^(\d{14})/.exec(n)?.[1]).filter(Boolean));
+    return new Set(names.flatMap((n) => /^(\d{14})/.exec(n)?.[1] ?? []));
   } catch (err) {
-    if (err.code === "ENOENT") return new Set();
+    if (hasErrnoCode(err, "ENOENT")) return new Set();
     throw err;
   }
 }
 
 /**
- * @param {string} id
- * @param {string} name slug, or "" for an unnamed file
+ * @param name slug, or "" for an unnamed file
  */
-export function migrationTemplate(id, name) {
+export function migrationTemplate(id: string, name: string): string {
   return [
     `-- ${name ? `${id}-${name}` : id}`,
     "-- Runs in a transaction. To opt out, add a line reading exactly:",
@@ -203,13 +194,16 @@ export function migrationTemplate(id, name) {
   ].join("\n");
 }
 
-/**
- * Creates a new migration file, never overwriting an existing one.
- * @param {string} migrationsDir
- * @param {{ name?: string, now?: Date }} [opts]
- * @returns {Promise<{ id: string, name: string, stem: string, path: string }>}
- */
-export async function createMigrationFile(migrationsDir, { name, now = new Date() } = {}) {
+export interface CreateMigrationOptions {
+  name?: string;
+  now?: Date;
+}
+
+/** Creates a new migration file, never overwriting an existing one. */
+export async function createMigrationFile(
+  migrationsDir: string,
+  { name, now = new Date() }: CreateMigrationOptions = {},
+): Promise<MigrationName & { path: string }> {
   const slug = slugify(name);
   await mkdir(migrationsDir, { recursive: true });
   const taken = await takenIds(migrationsDir);
@@ -224,7 +218,7 @@ export async function createMigrationFile(migrationsDir, { name, now = new Date(
         await writeFile(file, migrationTemplate(id, slug), { flag: "wx" });
         return { id, name: slug, stem, path: file };
       } catch (err) {
-        if (err.code !== "EEXIST") throw err;
+        if (!hasErrnoCode(err, "EEXIST")) throw err;
       }
     }
     when = new Date(parseId(formatId(when)).getTime() + 1000);

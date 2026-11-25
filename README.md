@@ -12,8 +12,8 @@ A forward-only SQL migration CLI for Node.js projects on Postgres. "acme" is a w
 ## Install
 
 ```sh
-npm install --save-dev acme
-npx acme --help
+pnpm add --save-dev acme   # or: npm install --save-dev acme
+pnpm acme --help           # or: npx acme --help
 ```
 
 Add scripts if you like:
@@ -275,19 +275,28 @@ await reset(config, { force: false, onEvent }); // no prompt: confirming is the 
 
 Also exported: `ping`, `newMigration`, `createDatabase`, `dropDatabase`, `seed`. Core functions return data or throw `AcmeError` (with a stable `.code` such as `DRIFT`, `OUT_OF_ORDER`, `MIGRATION_FAILED`, `HOST_NOT_ALLOWED`); they never print and never exit.
 
+The package is written in TypeScript and ships its own type declarations. Two subclasses of `AcmeError` carry extra detail: `MigrationFailedError` (`.applied`, `.failed`, `.remaining`) and `HistoryError` (`.problems`, for `DRIFT` and `OUT_OF_ORDER`). The `Config`, `Status`, `Problem`, `UpEvent` and `ResetEvent` types are exported too.
+
 `loadConfig` returns a frozen, fully resolved object. A missing connection string is only an error when something needs it, so `newMigration` works without one. The host guard runs inside `createDatabase`, `dropDatabase`, `seed` and `reset`, so API callers get the same protection; `force: true` overrides it. That makes `reset(config, { force: false })` a convenient way to rebuild a throwaway test database in a test suite.
 
 ## Development
 
+The source is TypeScript in `src/`, compiled to `dist/` with `tsc` (`pnpm build`). Tests are TypeScript too and run directly with Node's built-in type stripping, so developing needs Node 22.18 or newer; the published package only needs Node 22.
+
 ```sh
-npm test                     # unit tests; integration tests are skipped without a database
+pnpm install
+pnpm typecheck               # tsc over src and test
+pnpm fmt                     # prettier --write src
+pnpm test                    # builds, then runs all tests; integration tests are skipped without a database
 docker compose up -d --wait  # postgres 17 on :5432 and postgres 13 on :5433
-ACME_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
+ACME_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test
 ```
+
+The CLI tests run the built `dist/bin.js` as a child process, which is why `pnpm test` builds first.
 
 Integration tests create a uniquely named database (`acme_test_<random>`) and a temp project per test and drop both afterwards.
 
-"acme" is a placeholder name. Everything that depends on it (the directive prefix, lock key prefix, default table, `ACME_*` environment variables) lives in [src/constants.js](src/constants.js); renaming also touches `package.json`, the `bin` file and this README.
+"acme" is a placeholder name. Everything that depends on it (the directive prefix, lock key prefix, default table, `ACME_*` environment variables) lives in [src/constants.ts](src/constants.ts); renaming also touches `package.json` and this README.
 
 ## Not in v1
 
