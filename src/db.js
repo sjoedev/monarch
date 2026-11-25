@@ -106,9 +106,7 @@ export async function tableExists(client, table) {
  */
 export async function ensureTable(client, table) {
   if (table.schema) {
-    const { rows } = await client.query("select 1 from pg_namespace where nspname = $1", [
-      table.schema,
-    ]);
+    const { rows } = await client.query("select 1 from pg_namespace where nspname = $1", [table.schema]);
     if (rows.length === 0) await client.query(`create schema if not exists ${quoteIdent(table.schema)}`);
   }
   if (await tableExists(client, table)) return;
@@ -138,9 +136,7 @@ export async function ensureTable(client, table) {
  */
 export async function readApplied(client, table) {
   if (!(await tableExists(client, table))) return [];
-  const { rows } = await client.query(
-    `select id, name, checksum, applied_at from ${table.sql} order by id`,
-  );
+  const { rows } = await client.query(`select id, name, checksum, applied_at from ${table.sql} order by id`);
   return rows;
 }
 

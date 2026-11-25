@@ -145,12 +145,7 @@ export async function resolveConnectionString({ urlEnv, envFile, env }) {
  * @param {NodeJS.ProcessEnv} [opts.env]
  * @returns {Promise<Readonly<Config>>}
  */
-export async function loadConfig({
-  cwd = process.cwd(),
-  overrides = {},
-  configPath,
-  env = process.env,
-} = {}) {
+export async function loadConfig({ cwd = process.cwd(), overrides = {}, configPath, env = process.env } = {}) {
   const root = path.resolve(cwd);
   const explicit = configPath !== undefined;
   const configFile = path.resolve(root, configPath ?? CONFIG_FILE);
@@ -292,11 +287,7 @@ export function scrub(text, connectionString) {
         // not percent-encoded
       }
       for (const form of new Set([pw, decoded])) {
-        out = out
-          .split(`:${form}@`)
-          .join(":***@")
-          .split(`password=${form}`)
-          .join("password=***");
+        out = out.split(`:${form}@`).join(":***@").split(`password=${form}`).join("password=***");
       }
     }
   } catch {

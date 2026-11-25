@@ -1,11 +1,5 @@
 import { access } from "node:fs/promises";
-import {
-  describeConnection,
-  displayPath,
-  hostFromUrl,
-  requireConnectionString,
-  withDatabase,
-} from "./config.js";
+import { describeConnection, displayPath, hostFromUrl, requireConnectionString, withDatabase } from "./config.js";
 import { PROTECTED_DATABASES } from "./constants.js";
 import { closeQuietly, connect, connectTo, quoteIdent } from "./db.js";
 import { AcmeError, describeError, formatSqlError, isDatabaseError } from "./errors.js";

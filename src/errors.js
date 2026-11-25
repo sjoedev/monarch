@@ -49,9 +49,7 @@ export function isDatabaseError(err) {
  */
 export function describeError(err) {
   if (err?.message) return err.message;
-  const nested = Array.isArray(err?.errors)
-    ? err.errors.map((e) => e?.message || e?.code).filter(Boolean)
-    : [];
+  const nested = Array.isArray(err?.errors) ? err.errors.map((e) => e?.message || e?.code).filter(Boolean) : [];
   if (nested.length > 0) return [...new Set(nested)].join("; ");
   return err?.code ? String(err.code) : String(err);
 }

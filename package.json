@@ -1,9 +1,9 @@
 {
   "name": "acme",
   "version": "0.1.0",
-  "description": "Forward-only SQL migration CLI for Node.js projects on Postgres",
-  "type": "module",
   "license": "MIT",
+  "description": "Forward-only SQL migration CLI for Node.js projects on Postgres.",
+  "type": "module",
   "engines": {
     "node": ">=22"
   },
@@ -19,9 +19,14 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "fmt": "prettier --write src"
   },
   "dependencies": {
     "pg": "^8.23.1"
-  }
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  },
+  "packageManager": "pnpm@12.14.0+sha512.c18ba6d87993d3d164cb5e8948f32b2c06ee854487e06cd8d86781342fb3e5bb4634367034711e86802baa9c37bea906ce1929ad08d70884c97d801df13389a6"
 }

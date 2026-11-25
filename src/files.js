@@ -130,10 +130,7 @@ export async function discoverMigrations(migrationsDir) {
     }
     if (seen.has(parsed.id)) {
       problems.push(
-        new AcmeError(
-          "DUPLICATE_ID",
-          `Duplicate migration ID ${parsed.id}: ${seen.get(parsed.id)} and ${filename}.`,
-        ),
+        new AcmeError("DUPLICATE_ID", `Duplicate migration ID ${parsed.id}: ${seen.get(parsed.id)} and ${filename}.`),
       );
       continue;
     }
