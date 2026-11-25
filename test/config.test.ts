@@ -12,11 +12,11 @@ import {
   scrub,
   withDatabase,
 } from "../src/config.ts";
-import { AcmeError } from "../src/errors.ts";
+import { MonarchError } from "../src/errors.ts";
 
 const dirs: string[] = [];
 async function project(files: Record<string, string> = {}): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "acme-config-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "monarch-config-"));
   dirs.push(dir);
   for (const [name, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
@@ -35,7 +35,7 @@ describe("defaults and precedence", () => {
     assert.equal(c.dir, path.join(cwd, "db"));
     assert.equal(c.migrationsDir, path.join(cwd, "db", "migrations"));
     assert.equal(c.seedFile, path.join(cwd, "db", "seed.sql"));
-    assert.deepEqual({ ...c.table }, { schema: null, name: "acme_migrations", display: "acme_migrations" });
+    assert.deepEqual({ ...c.table }, { schema: null, name: "monarch_migrations", display: "monarch_migrations" });
     assert.equal(c.envFile, path.join(cwd, ".env"));
     assert.equal(c.urlEnv, "DATABASE_URL");
     assert.deepEqual([...c.allowedHosts], ["localhost", "127.0.0.1", "::1"]);
@@ -43,9 +43,9 @@ describe("defaults and precedence", () => {
     assert.equal(c.configFile, null);
   });
 
-  test("acme.json overrides defaults and flags override acme.json", async () => {
+  test("monarch.json overrides defaults and flags override monarch.json", async () => {
     const cwd = await project({
-      "acme.json": JSON.stringify({ dir: "database", table: "ops.m", urlEnv: "APP_URL", lockTimeout: "5s" }),
+      "monarch.json": JSON.stringify({ dir: "database", table: "ops.m", urlEnv: "APP_URL", lockTimeout: "5s" }),
     });
     const fromFile = await loadConfig({ cwd, env: noEnv });
     assert.equal(fromFile.dir, path.join(cwd, "database"));
@@ -66,14 +66,14 @@ describe("defaults and precedence", () => {
   });
 
   test("undefined overrides are ignored", async () => {
-    const cwd = await project({ "acme.json": '{"dir":"database"}' });
+    const cwd = await project({ "monarch.json": '{"dir":"database"}' });
     const c = await loadConfig({ cwd, env: noEnv, overrides: { dir: undefined } });
     assert.equal(c.dir, path.join(cwd, "database"));
   });
 
-  test("paths in acme.json resolve against its directory, flags against the cwd", async () => {
-    const root = await project({ "conf/acme.json": '{"dir":"database","envFile":"x.env"}' });
-    const configPath = path.join("conf", "acme.json");
+  test("paths in monarch.json resolve against its directory, flags against the cwd", async () => {
+    const root = await project({ "conf/monarch.json": '{"dir":"database","envFile":"x.env"}' });
+    const configPath = path.join("conf", "monarch.json");
     const fromFile = await loadConfig({ cwd: root, env: noEnv, configPath });
     assert.equal(fromFile.root, root);
     assert.equal(fromFile.dir, path.join(root, "conf", "database"));
@@ -94,11 +94,11 @@ describe("defaults and precedence", () => {
 
 describe("validation", () => {
   const bad = async (settings: unknown, pattern: RegExp) => {
-    const cwd = await project({ "acme.json": typeof settings === "string" ? settings : JSON.stringify(settings) });
+    const cwd = await project({ "monarch.json": typeof settings === "string" ? settings : JSON.stringify(settings) });
     await assert.rejects(loadConfig({ cwd, env: noEnv }), { code: "CONFIG_INVALID", message: pattern });
   };
 
-  test("invalid JSON names the file", () => bad("{ nope", /acme\.json is not valid JSON/));
+  test("invalid JSON names the file", () => bad("{ nope", /monarch\.json is not valid JSON/));
   test("unknown keys are errors", () => bad({ dri: "db" }, /unknown key "dri"/));
   test("the connection string cannot live in config", () => bad({ url: "postgres://x" }, /unknown key "url"/));
   test("wrong types are errors", async () => {
@@ -122,11 +122,11 @@ describe("validation", () => {
 
   test("parseTableName", () => {
     assert.deepEqual(
-      { ...parseTableName("ops.acme_migrations") },
+      { ...parseTableName("ops.monarch_migrations") },
       {
         schema: "ops",
-        name: "acme_migrations",
-        display: "ops.acme_migrations",
+        name: "monarch_migrations",
+        display: "ops.monarch_migrations",
       },
     );
     assert.equal(parseTableName("_t1").schema, null);
@@ -158,15 +158,15 @@ describe("resolving the connection string", () => {
   });
 
   test("never writes into process.env", async () => {
-    const cwd = await project({ ".env": "ACME_TEST_SENTINEL=1\nDATABASE_URL=postgres://u:p@h/d\n" });
+    const cwd = await project({ ".env": "MONARCH_TEST_SENTINEL=1\nDATABASE_URL=postgres://u:p@h/d\n" });
     await loadConfig({ cwd, env: noEnv });
-    assert.equal(process.env.ACME_TEST_SENTINEL, undefined);
+    assert.equal(process.env.MONARCH_TEST_SENTINEL, undefined);
   });
 
   test("honours urlEnv and envFile", async () => {
     const cwd = await project({
       ".env.local": "APP_DATABASE_URL=postgres://u:p@h/d\n",
-      "acme.json": '{"urlEnv":"APP_DATABASE_URL","envFile":".env.local"}',
+      "monarch.json": '{"urlEnv":"APP_DATABASE_URL","envFile":".env.local"}',
     });
     const c = await loadConfig({ cwd, env: noEnv });
     assert.equal(c.connectionString, "postgres://u:p@h/d");
@@ -183,7 +183,7 @@ describe("resolving the connection string", () => {
   });
 
   test("the missing message uses the configured name and path", async () => {
-    const cwd = await project({ "acme.json": '{"urlEnv":"APP_URL","envFile":"env/.env.local"}' });
+    const cwd = await project({ "monarch.json": '{"urlEnv":"APP_URL","envFile":"env/.env.local"}' });
     const c = await loadConfig({ cwd, env: noEnv });
     assert.throws(() => requireConnectionString(c), {
       message: "APP_URL is not set (checked the environment and env/.env.local).",
@@ -221,7 +221,7 @@ describe("redaction", () => {
     assert.throws(
       () => describeConnection("not a url with secret"),
       (err: unknown) => {
-        assert.ok(err instanceof AcmeError);
+        assert.ok(err instanceof MonarchError);
         assert.equal(err.code, "URL_INVALID");
         assert.ok(!err.message.includes("secret"));
         return true;

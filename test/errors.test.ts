@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import pg from "pg";
-import { AcmeError, describeError, formatSqlError, positionToLineColumn } from "../src/errors.ts";
+import { MonarchError, describeError, formatSqlError, positionToLineColumn } from "../src/errors.ts";
 
 function dbError(props: Partial<pg.DatabaseError>): pg.DatabaseError {
   return Object.assign(new pg.DatabaseError(props.message ?? "boom", 0, "error"), props);
@@ -93,11 +93,11 @@ describe("describeError", () => {
   });
 });
 
-test("AcmeError carries a code and a cause", () => {
+test("MonarchError carries a code and a cause", () => {
   const cause = new Error("underlying");
-  const e = new AcmeError("DRIFT", "msg", { cause });
+  const e = new MonarchError("DRIFT", "msg", { cause });
   assert.equal(e.code, "DRIFT");
   assert.equal(e.cause, cause);
-  assert.equal(e.name, "AcmeError");
+  assert.equal(e.name, "MonarchError");
   assert.ok(e instanceof Error);
 });

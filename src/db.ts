@@ -1,10 +1,10 @@
 import pg from "pg";
 import { describeConnection, requireConnectionString, scrub, type Config, type TableName } from "./config.ts";
 import { LOCK_PREFIX } from "./constants.ts";
-import { AcmeError, describeError } from "./errors.ts";
+import { MonarchError, describeError } from "./errors.ts";
 
 /** A connection failure. `pgCode` is the SQLSTATE or system error code, when there is one. */
-export class ConnectionError extends AcmeError {
+export class ConnectionError extends MonarchError {
   readonly pgCode: string | undefined;
 
   constructor(message: string, cause: unknown) {
@@ -39,7 +39,7 @@ export interface AppliedRow {
 
 /** Quotes an SQL identifier. */
 export function quoteIdent(name: string): string {
-  if (name.includes("\0")) throw new AcmeError("CONFIG_INVALID", "Identifiers cannot contain NUL.");
+  if (name.includes("\0")) throw new MonarchError("CONFIG_INVALID", "Identifiers cannot contain NUL.");
   return `"${name.replaceAll('"', '""')}"`;
 }
 

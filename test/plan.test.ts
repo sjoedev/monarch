@@ -121,7 +121,7 @@ describe("host guard", () => {
       message:
         "Refusing to run `db drop` against prod-db.example.com: host is not in\n" +
         "allowedHosts (localhost, 127.0.0.1, ::1). db commands are for local\n" +
-        "databases. Add the host to allowedHosts in acme.json, or pass --force.",
+        "databases. Add the host to allowedHosts in monarch.json, or pass --force.",
     });
   });
 

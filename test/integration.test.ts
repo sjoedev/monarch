@@ -39,7 +39,7 @@ afterEach(async () => {
   if (!skipIntegration) await sb.cleanup();
 });
 
-const rows = async (table = "acme_migrations") =>
+const rows = async (table = "monarch_migrations") =>
   (await sb.query<{ id: string; name: string }>(`select id, name from ${table} order by id`)).rows;
 const tableExists = async (name: string) =>
   (await sb.query<{ present: boolean }>("select to_regclass($1) is not null as present", [name])).rows[0]?.present;
@@ -59,7 +59,7 @@ describe("integration: connection", { skip: skipIntegration }, () => {
     url.password = "wrong-pw-s3cr3t";
     const bad = await sb.run(["ping"], { env: { DATABASE_URL: url.toString() } });
     assert.equal(bad.code, 1);
-    assert.match(bad.stderr, /^error: Could not connect to \w+@localhost:\d+\/acme_test_/);
+    assert.match(bad.stderr, /^error: Could not connect to \w+@localhost:\d+\/monarch_test_/);
     assert.ok(!bad.output.includes("wrong-pw-s3cr3t"), bad.output);
   });
 
@@ -69,7 +69,7 @@ describe("integration: connection", { skip: skipIntegration }, () => {
     assert.equal(r.stderr, "error: DATABASE_URL is not set (checked the environment and .env).\n");
   });
 
-  test("works with only db/migrations and DATABASE_URL in .env, no acme.json", async () => {
+  test("works with only db/migrations and DATABASE_URL in .env, no monarch.json", async () => {
     await sb.write({ ".env": `DATABASE_URL=${sb.url}\n` });
     await sb.migrations(three());
     const r = await sb.run(["up"], { env: { DATABASE_URL: "" } });
@@ -93,7 +93,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
         "",
       ].join("\n"),
     );
-    const applied = await sb.query("select id, name, checksum, applied_at from acme_migrations order by id");
+    const applied = await sb.query("select id, name, checksum, applied_at from monarch_migrations order by id");
     assert.deepEqual(
       applied.rows.map((x) => [x.id, x.name]),
       [
@@ -130,7 +130,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     const r = await sb.run(["status"]);
     assert.equal(r.code, 0);
     assert.match(r.stdout, /0 applied, 3 pending/);
-    assert.equal(await tableExists("acme_migrations"), false);
+    assert.equal(await tableExists("monarch_migrations"), false);
   });
 
   test("4. up --to the middle ID applies 2 of 3; status shows 1 pending; --check exits 1", async () => {
@@ -158,7 +158,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     assert.equal(unknown.code, 2);
     assert.match(unknown.stderr, /No migration file with ID 20990101000000/);
     assert.equal((await sb.run(["up", "--to", "nope"])).code, 2);
-    assert.equal(await tableExists("acme_migrations"), false, "usage errors must not touch the database");
+    assert.equal(await tableExists("monarch_migrations"), false, "usage errors must not touch the database");
 
     await sb.run(["up"]);
     const again = await sb.run(["up", "--to", "20261101120000"]);
@@ -246,8 +246,8 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
       r.stderr,
       "error: Out-of-order migration: 20261105080000-add-tags is older than the latest\n" +
         "applied migration (20261110093015). Rename it with a newer timestamp,\n" +
-        "for example by moving its contents into a file from `acme new add-tags`.\n" +
-        "In dev, then run `acme db reset`.\n",
+        "for example by moving its contents into a file from `monarch new add-tags`.\n" +
+        "In dev, then run `monarch db reset`.\n",
     );
     assert.equal(await tableExists("tags"), false);
   });
@@ -285,7 +285,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     await sb.migrations({
       ...Object.fromEntries([CREATE_USERS, ADD_ORDERS]),
       "20261120000000-concurrent-index.sql":
-        "-- acme:no-transaction\ncreate index concurrently if not exists orders_user_id_idx on orders (user_id);\n",
+        "-- monarch:no-transaction\ncreate index concurrently if not exists orders_user_id_idx on orders (user_id);\n",
     });
     const ok = await sb.run(["up"]);
     assert.equal(ok.code, 0, ok.output);
@@ -317,7 +317,7 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     for (const stem of ["20261101120000-slow", "20261110093015-add-orders", "20261125143000-add-index"]) {
       assert.equal(all.split(`${stem} applied ✅`).length - 1, 1, `${stem} applied once:\n${all}`);
     }
-    assert.equal(all.split("Waiting for another acme process to finish...").length - 1, 1, all);
+    assert.equal(all.split("Waiting for another Monarch process to finish...").length - 1, 1, all);
     assert.equal((await rows()).length, 3);
   });
 
@@ -349,14 +349,14 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
   });
 
   test("11. a schema-qualified table creates the schema; set search_path does not break bookkeeping", async () => {
-    await sb.write({ "acme.json": JSON.stringify({ table: "ops.acme_migrations" }) });
+    await sb.write({ "monarch.json": JSON.stringify({ table: "ops.monarch_migrations" }) });
     await sb.migrations({
       "20261101120000-first.sql": "set search_path to pg_catalog;\ncreate table public.a (id int);\n",
       "20261110093015-second.sql": "create table public.b (id int);\n",
     });
     const r = await sb.run(["up"]);
     assert.equal(r.code, 0, r.output);
-    assert.equal((await rows("ops.acme_migrations")).length, 2);
+    assert.equal((await rows("ops.monarch_migrations")).length, 2);
     assert.equal(await tableExists("public.b"), true);
     assert.equal((await sb.run(["status", "--check"])).code, 0);
   });
@@ -368,14 +368,14 @@ describe("integration: up and status", { skip: skipIntegration }, () => {
     });
     const r = await sb.run(["up"]);
     assert.equal(r.code, 0, r.output);
-    assert.equal(await count("public.acme_migrations"), 2);
+    assert.equal(await count("public.monarch_migrations"), 2);
   });
 
   test("--table and the config file name the same table", async () => {
     await sb.migrations({ [CREATE_USERS[0]]: CREATE_USERS[1] });
     await sb.run(["up", "--table", "custom_log"]);
     assert.equal(await tableExists("custom_log"), true);
-    assert.equal(await tableExists("acme_migrations"), false);
+    assert.equal(await tableExists("monarch_migrations"), false);
   });
 
   test("a migration file with unicode and an error after it reports the right column", async () => {
@@ -515,7 +515,7 @@ describe("integration: dev commands", { skip: skipIntegration }, () => {
     assert.equal(await sb.databaseExists(), true);
   });
 
-  test("allowedHosts in acme.json admits another host name", async () => {
+  test("allowedHosts in monarch.json admits another host name", async () => {
     // 127.0.0.2 is not on the default list; with it listed the guard passes
     // and the command goes on to connect (and here, fail to authenticate or connect).
     const url = new URL(sb.url);
@@ -523,7 +523,7 @@ describe("integration: dev commands", { skip: skipIntegration }, () => {
     const refused = await sb.run(["db", "create"], { env: { DATABASE_URL: url.toString() } });
     assert.match(refused.stderr, /Refusing to run/);
 
-    await sb.write({ "acme.json": JSON.stringify({ allowedHosts: ["127.0.0.2"] }) });
+    await sb.write({ "monarch.json": JSON.stringify({ allowedHosts: ["127.0.0.2"] }) });
     const allowed = await sb.run(["db", "create"], { env: { DATABASE_URL: url.toString() } });
     assert.doesNotMatch(allowed.stderr, /Refusing to run/);
   });
@@ -558,7 +558,7 @@ describe("integration: new", { skip: skipIntegration }, () => {
     assert.match(r.stdout, /^Created db\/migrations\/\d{14}-add-users-table\.sql\n$/);
     const file = /Created (\S+)/.exec(r.stdout)?.[1];
     assert.ok(file, r.stdout);
-    assert.match(await readFile(path.join(sb.root, file), "utf8"), /acme:no-transaction/);
+    assert.match(await readFile(path.join(sb.root, file), "utf8"), /monarch:no-transaction/);
   });
 
   test("a name that slugs to nothing exits 2", async () => {
@@ -594,7 +594,7 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
     assert.equal(s.migrations[0]?.path, path.join(sb.root, "db/migrations", CREATE_USERS[0]));
   });
 
-  test("up throws an AcmeError carrying applied and failed", async () => {
+  test("up throws an MonarchError carrying applied and failed", async () => {
     await sb.migrations({
       [CREATE_USERS[0]]: CREATE_USERS[1],
       "20261110093015-bad.sql": "select nope;\n",
@@ -604,7 +604,7 @@ describe("integration: programmatic API", { skip: skipIntegration }, () => {
     const events: UpEvent[] = [];
     await assert.rejects(up(config, { onEvent: (e) => events.push(e) }), (err: unknown) => {
       assert.ok(err instanceof MigrationFailedError);
-      assert.equal(err.name, "AcmeError");
+      assert.equal(err.name, "MonarchError");
       assert.equal(err.code, "MIGRATION_FAILED");
       assert.deepEqual(err.applied, ["20261101120000-create-users"]);
       assert.equal(err.failed, "20261110093015-bad");

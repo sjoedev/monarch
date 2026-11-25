@@ -57,9 +57,9 @@ export interface Sandbox {
 export async function createSandbox({ createDatabase = true } = {}): Promise<Sandbox> {
   if (!adminUrl) throw new Error(`${TEST_URL_ENV} is not set`);
   const base = adminUrl;
-  const name = `acme_test_${randomBytes(6).toString("hex")}`;
+  const name = `monarch_test_${randomBytes(6).toString("hex")}`;
   const url = withDatabase(base, name);
-  const root = await mkdtemp(path.join(tmpdir(), "acme-it-"));
+  const root = await mkdtemp(path.join(tmpdir(), "monarch-it-"));
   const clients: pg.Client[] = [];
 
   const admin = async (sql: string) => {
@@ -138,6 +138,6 @@ export function runCli(
 function cleanEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
   delete env.DATABASE_URL;
-  delete env.ACME_DEBUG;
+  delete env.MONARCH_DEBUG;
   return env;
 }

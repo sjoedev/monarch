@@ -9,7 +9,7 @@ import {
   DEFAULT_TABLE,
   DEFAULT_URL_ENV,
 } from "./constants.ts";
-import { AcmeError, hasErrnoCode } from "./errors.ts";
+import { MonarchError, hasErrnoCode } from "./errors.ts";
 
 export interface TableName {
   readonly schema: string | null;
@@ -18,7 +18,7 @@ export interface TableName {
   readonly display: string;
 }
 
-/** The settings that can appear in `acme.json` or be passed as overrides. */
+/** The settings that can appear in `monarch.json` or be passed as overrides. */
 export interface Settings {
   dir?: string;
   table?: string;
@@ -55,7 +55,7 @@ export interface LoadConfigOptions {
   cwd?: string;
   /** Highest precedence. Relative paths resolve against `cwd`. */
   overrides?: Settings;
-  /** A config file to read instead of `./acme.json`. */
+  /** A config file to read instead of `./monarch.json`. */
   configPath?: string;
   env?: NodeJS.ProcessEnv;
 }
@@ -78,7 +78,7 @@ const TABLE_NAME = /^(?:([A-Za-z_][A-Za-z0-9_]*)\.)?([A-Za-z_][A-Za-z0-9_]*)$/;
 export function parseTableName(value: string): TableName {
   const match = TABLE_NAME.exec(value);
   if (!match) {
-    throw new AcmeError(
+    throw new MonarchError(
       "CONFIG_INVALID",
       `Invalid table name ${JSON.stringify(value)}: use "name" or "schema.name", ` +
         "each part starting with a letter or underscore and containing only letters, digits and underscores.",
@@ -92,11 +92,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Checks the shape of a settings object (from `acme.json` or from overrides).
+ * Checks the shape of a settings object (from `monarch.json` or from overrides).
  * @param source how to refer to it in error messages
  */
 function validateSettings(value: unknown, source: string): Settings {
-  const fail = (msg: string) => new AcmeError("CONFIG_INVALID", `${source}: ${msg}`);
+  const fail = (msg: string) => new MonarchError("CONFIG_INVALID", `${source}: ${msg}`);
   if (!isRecord(value)) throw fail("expected a JSON object.");
 
   for (const key of Object.keys(value)) {
@@ -138,15 +138,15 @@ async function readConfigFile(file: string, { explicit }: { explicit: boolean })
   } catch (err) {
     if (hasErrnoCode(err, "ENOENT")) {
       if (!explicit) return null;
-      throw new AcmeError("CONFIG_INVALID", `Config file not found: ${file}`);
+      throw new MonarchError("CONFIG_INVALID", `Config file not found: ${file}`);
     }
-    throw new AcmeError("CONFIG_INVALID", `Could not read ${file}: ${errorMessage(err)}`);
+    throw new MonarchError("CONFIG_INVALID", `Could not read ${file}: ${errorMessage(err)}`);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripBom(raw));
   } catch (err) {
-    throw new AcmeError("CONFIG_INVALID", `${file} is not valid JSON: ${errorMessage(err)}`);
+    throw new MonarchError("CONFIG_INVALID", `${file} is not valid JSON: ${errorMessage(err)}`);
   }
   return validateSettings(parsed, file);
 }
@@ -174,13 +174,13 @@ export async function resolveConnectionString({
     content = await readFile(envFile, "utf8");
   } catch (err) {
     if (hasErrnoCode(err, "ENOENT") || hasErrnoCode(err, "EISDIR")) return undefined;
-    throw new AcmeError("CONFIG_INVALID", `Could not read ${envFile}: ${errorMessage(err)}`);
+    throw new MonarchError("CONFIG_INVALID", `Could not read ${envFile}: ${errorMessage(err)}`);
   }
   return parseEnv(stripBom(content))[urlEnv] || undefined;
 }
 
 /**
- * Loads `acme.json`, merges overrides (CLI flags) over it and the defaults,
+ * Loads `monarch.json`, merges overrides (CLI flags) over it and the defaults,
  * and resolves paths and the connection string.
  *
  * A missing connection string is not an error here, so commands that never
@@ -229,7 +229,7 @@ export async function loadConfig({
 
 export function requireConnectionString(config: Config): string {
   if (config.connectionString) return config.connectionString;
-  throw new AcmeError(
+  throw new MonarchError(
     "URL_MISSING",
     `${config.urlEnv} is not set (checked the environment and ${displayPath(config, config.envFile)}).`,
   );
@@ -245,7 +245,7 @@ function parseUrl(connectionString: string): URL {
     return new URL(connectionString);
   } catch {
     // Never echo the string: it may hold a password.
-    throw new AcmeError("URL_INVALID", "The connection string is not a valid URL.");
+    throw new MonarchError("URL_INVALID", "The connection string is not a valid URL.");
   }
 }
 

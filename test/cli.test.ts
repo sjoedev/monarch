@@ -8,7 +8,7 @@ import { main, type Io } from "../src/cli.ts";
 
 const dirs: string[] = [];
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "acme-cli-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "monarch-cli-"));
   dirs.push(dir);
   return dir;
 }
@@ -50,12 +50,12 @@ describe("usage errors exit 2 and print usage to stderr", () => {
     ["db", "drop", "extra"],
     ["ping", "--url", "postgres://x"],
   ]) {
-    test(`acme ${argv.join(" ")}`, async () => {
+    test(`monarch ${argv.join(" ")}`, async () => {
       const r = await run(argv);
       assert.equal(r.code, 2, r.stderr);
       assert.equal(r.stdout, "");
       assert.match(r.stderr, /^error: /);
-      assert.match(r.stderr, /Usage: acme <command>/);
+      assert.match(r.stderr, /Usage: monarch <command>/);
     });
   }
 
@@ -69,7 +69,7 @@ describe("help and version", () => {
   test("--help prints usage to stdout and exits 0", async () => {
     const r = await run(["--help"]);
     assert.equal(r.code, 0);
-    assert.match(r.stdout, /Usage: acme <command>/);
+    assert.match(r.stdout, /Usage: monarch <command>/);
     assert.equal(r.stderr, "");
   });
   test("--version prints the package version", async () => {
@@ -106,23 +106,23 @@ describe("new", () => {
     assert.deepEqual(await readdir(cwd), []);
   });
 
-  test("honours --dir and acme.json", async () => {
+  test("honours --dir and monarch.json", async () => {
     const cwd = await tempDir();
     const flag = await run(["new", "x", "--dir", "database"], { cwd });
     assert.match(flag.stdout, /^Created database\/migrations\//);
     const { writeFile } = await import("node:fs/promises");
-    await writeFile(path.join(cwd, "acme.json"), JSON.stringify({ dir: "from-config" }));
+    await writeFile(path.join(cwd, "monarch.json"), JSON.stringify({ dir: "from-config" }));
     const file = await run(["new", "y"], { cwd });
     assert.match(file.stdout, /^Created from-config\/migrations\//);
   });
 
-  test("a bad acme.json is reported with its name", async () => {
+  test("a bad monarch.json is reported with its name", async () => {
     const cwd = await tempDir();
     const { writeFile } = await import("node:fs/promises");
-    await writeFile(path.join(cwd, "acme.json"), '{"dri": "x"}');
+    await writeFile(path.join(cwd, "monarch.json"), '{"dri": "x"}');
     const r = await run(["new"], { cwd });
     assert.equal(r.code, 1);
-    assert.match(r.stderr, /acme\.json: unknown key "dri"/);
+    assert.match(r.stderr, /monarch\.json: unknown key "dri"/);
   });
 });
 

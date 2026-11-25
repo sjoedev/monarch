@@ -1,5 +1,5 @@
 {
-  "name": "acme",
+  "name": "@sjoedev/monarch",
   "version": "0.1.0",
   "license": "MIT",
   "description": "Forward-only SQL migration CLI for Node.js projects on Postgres.",
@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "acme": "dist/bin.js"
+    "monarch": "dist/bin.js"
   },
   "exports": {
     ".": {

@@ -9,9 +9,9 @@ import {
   type Config,
   type ConnectionInfo,
 } from "./config.ts";
-import { PROTECTED_DATABASES } from "./constants.ts";
+import { CONFIG_FILE, PROTECTED_DATABASES } from "./constants.ts";
 import { closeQuietly, connect, connectTo, ConnectionError, quoteIdent, type Connection } from "./db.ts";
-import { AcmeError, describeError, formatSqlError, hasErrnoCode, isDatabaseError } from "./errors.ts";
+import { MonarchError, describeError, formatSqlError, hasErrnoCode, isDatabaseError } from "./errors.ts";
 import { discoverMigrations, readNormalized } from "./files.ts";
 import { upWithFiles, type UpEvent } from "./migrate.ts";
 
@@ -67,18 +67,18 @@ export function checkTarget(
   const connectionString = requireConnectionString(config);
   const connection = describeConnection(connectionString);
   if (destructive && PROTECTED_DATABASES.includes(connection.database)) {
-    throw new AcmeError(
+    throw new MonarchError(
       "PROTECTED_DATABASE",
       `Refusing to run \`${command}\` against ${connection.database}: it is a system database.`,
     );
   }
   const host = hostFromUrl(connectionString);
   if (!force && !isHostAllowed(host, config.allowedHosts)) {
-    throw new AcmeError(
+    throw new MonarchError(
       "HOST_NOT_ALLOWED",
       `Refusing to run \`${command}\` against ${host}: host is not in\n` +
         `allowedHosts (${config.allowedHosts.join(", ")}). db commands are for local\n` +
-        "databases. Add the host to allowedHosts in acme.json, or pass --force.",
+        `databases. Add the host to allowedHosts in ${CONFIG_FILE}, or pass --force.`,
     );
   }
   return connection;
@@ -111,7 +111,7 @@ export async function createDatabase(
 async function createDatabaseUnchecked(config: Config, database: string): Promise<{ database: string }> {
   const { client } = await connectMaintenance(requireConnectionString(config));
   try {
-    const exists = () => new AcmeError("DB_EXISTS", `Database ${database} already exists.`);
+    const exists = () => new MonarchError("DB_EXISTS", `Database ${database} already exists.`);
     if (await databaseExists(client, database)) throw exists();
     try {
       await client.query(`create database ${quoteIdent(database)}`);
@@ -159,7 +159,7 @@ export async function seed(config: Config, { force = false }: AdminOptions = {})
   checkTarget(config, { command: "db seed", force });
   const text = await readSeedFile(config);
   if (text === null) {
-    throw new AcmeError("SEED_MISSING", `Seed file not found: ${displayPath(config, config.seedFile)}`);
+    throw new MonarchError("SEED_MISSING", `Seed file not found: ${displayPath(config, config.seedFile)}`);
   }
   return seedWithText(config, text);
 }
@@ -189,9 +189,9 @@ async function seedWithText(config: Config, text: string): Promise<{ file: strin
     }
     return { file };
   } catch (err) {
-    if (err instanceof AcmeError) throw err;
+    if (err instanceof MonarchError) throw err;
     const message = isDatabaseError(err) ? formatSqlError(err, { text, file }) : describeError(err);
-    throw new AcmeError("SEED_FAILED", message, { cause: err });
+    throw new MonarchError("SEED_FAILED", message, { cause: err });
   } finally {
     await closeQuietly(client);
   }

@@ -17,7 +17,7 @@ import {
 
 const dirs: string[] = [];
 async function tempDir() {
-  const dir = await mkdtemp(path.join(tmpdir(), "acme-files-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "monarch-files-"));
   dirs.push(dir);
   return dir;
 }
@@ -91,15 +91,15 @@ describe("normalize and checksum", () => {
 });
 
 describe("hasNoTransactionDirective", () => {
-  const d = "-- acme:no-transaction";
+  const d = "-- monarch:no-transaction";
   test("found in the header", () => {
     assert.equal(hasNoTransactionDirective(`${d}\ncreate index concurrently ...;`), true);
     assert.equal(hasNoTransactionDirective(`-- name\n\n  ${d}  \n-- more\nselect 1;`), true);
   });
   test("must match exactly", () => {
-    assert.equal(hasNoTransactionDirective("-- acme:no-transaction please\nselect 1;"), false);
-    assert.equal(hasNoTransactionDirective("--acme:no-transaction\nselect 1;"), false);
-    assert.equal(hasNoTransactionDirective("-- ACME:no-transaction\nselect 1;"), false);
+    assert.equal(hasNoTransactionDirective("-- monarch:no-transaction please\nselect 1;"), false);
+    assert.equal(hasNoTransactionDirective("--monarch:no-transaction\nselect 1;"), false);
+    assert.equal(hasNoTransactionDirective("-- MONARCH:no-transaction\nselect 1;"), false);
   });
   test("ignored after the first SQL line", () => {
     assert.equal(hasNoTransactionDirective(`select 1;\n${d}\n`), false);
@@ -107,7 +107,7 @@ describe("hasNoTransactionDirective", () => {
   });
   test("the template's own explanation does not trigger it", () => {
     assert.equal(
-      hasNoTransactionDirective("-- opt out with a line reading exactly:\n--   -- acme:no-transaction\n"),
+      hasNoTransactionDirective("-- opt out with a line reading exactly:\n--   -- monarch:no-transaction\n"),
       false,
     );
   });
@@ -129,7 +129,7 @@ describe("discoverMigrations", () => {
     const dir = await project({
       "20261110093015-add-orders.sql": "select 2;\r\n",
       "20261101120000-create-users.sql": "select 1;\n",
-      "20261118170422.sql": "-- acme:no-transaction\nvacuum;\n",
+      "20261118170422.sql": "-- monarch:no-transaction\nvacuum;\n",
     });
     const found = await discoverMigrations(dir);
     assert.deepEqual(
@@ -203,7 +203,7 @@ describe("createMigrationFile", () => {
     assert.equal(made.stem, "20261125143000-add-users-table");
     const content = await readFile(made.path, "utf8");
     assert.match(content, /^-- 20261125143000-add-users-table\n-- Runs in a transaction\./);
-    assert.match(content, /\n--   -- acme:no-transaction\n/);
+    assert.match(content, /\n--   -- monarch:no-transaction\n/);
     assert.equal(hasNoTransactionDirective(normalize(content)), false);
   });
 

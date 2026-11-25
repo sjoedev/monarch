@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { displayPath, type Config } from "./config.ts";
+import { NAME } from "./constants.ts";
 import {
   acquireLock,
   closeQuietly,
@@ -12,7 +13,7 @@ import {
   type AppliedRow,
   type ResolvedTable,
 } from "./db.ts";
-import { AcmeError, describeError, formatSqlError, isDatabaseError } from "./errors.ts";
+import { MonarchError, describeError, formatSqlError, isDatabaseError } from "./errors.ts";
 import { discoverMigrations, type MigrationFile } from "./files.ts";
 
 export interface MigrationStatus {
@@ -57,7 +58,7 @@ export interface UpResult {
 }
 
 /** The history is inconsistent: edited or deleted migrations (`DRIFT`), or ones out of order (`OUT_OF_ORDER`). */
-export class HistoryError extends AcmeError {
+export class HistoryError extends MonarchError {
   readonly problems: readonly Problem[];
 
   constructor(problems: readonly Problem[]) {
@@ -68,7 +69,7 @@ export class HistoryError extends AcmeError {
 }
 
 /** A migration failed. Earlier ones in the run stay applied. */
-export class MigrationFailedError extends AcmeError {
+export class MigrationFailedError extends MonarchError {
   /** Stems applied before the failure. */
   readonly applied: readonly string[];
   /** Stem of the migration that failed. */
@@ -187,8 +188,8 @@ function explain(problem: Problem): string {
       return (
         `Out-of-order migration: ${problem.stem} is older than the latest\n` +
         `applied migration (${problem.latestApplied}). Rename it with a newer timestamp,\n` +
-        `for example by moving its contents into a file from \`acme new${slug ? ` ${slug}` : ""}\`.\n` +
-        "In dev, then run `acme db reset`."
+        `for example by moving its contents into a file from \`${NAME} new${slug ? ` ${slug}` : ""}\`.\n` +
+        `In dev, then run \`${NAME} db reset\`.`
       );
     }
   }
@@ -238,11 +239,14 @@ export async function upWithFiles(
   let target: MigrationFile | undefined;
   if (to !== undefined) {
     if (!/^\d{14}$/.test(to)) {
-      throw new AcmeError("USAGE", `--to takes a 14-digit migration ID, not ${JSON.stringify(to)}.`);
+      throw new MonarchError("USAGE", `--to takes a 14-digit migration ID, not ${JSON.stringify(to)}.`);
     }
     target = files.find((f) => f.id === to);
     if (!target) {
-      throw new AcmeError("USAGE", `No migration file with ID ${to} in ${displayPath(config, config.migrationsDir)}.`);
+      throw new MonarchError(
+        "USAGE",
+        `No migration file with ID ${to} in ${displayPath(config, config.migrationsDir)}.`,
+      );
     }
   }
 
@@ -258,7 +262,7 @@ export async function upWithFiles(
       try {
         await client.query("select set_config('lock_timeout', $1, false)", [config.lockTimeout]);
       } catch (err) {
-        throw new AcmeError(
+        throw new MonarchError(
           "CONFIG_INVALID",
           `Invalid lockTimeout ${JSON.stringify(config.lockTimeout)}: ${describeError(err)}`,
         );

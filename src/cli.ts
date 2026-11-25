@@ -4,9 +4,9 @@ import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkTarget, createDatabase, dropDatabase, reset, seed, type ResetEvent } from "./admin.ts";
 import { loadConfig, scrub, type Config } from "./config.ts";
-import { DEBUG_ENV, NAME } from "./constants.ts";
+import { DEBUG_ENV, DISPLAY_NAME, NAME } from "./constants.ts";
 import { ping } from "./db.ts";
-import { AcmeError } from "./errors.ts";
+import { MonarchError } from "./errors.ts";
 import { newMigration } from "./index.ts";
 import { MigrationFailedError, status, up, type UpEvent } from "./migrate.ts";
 
@@ -25,7 +25,9 @@ const OPTIONS = {
   version: { type: "boolean", short: "v" },
 } as const;
 
-const USAGE = `Usage: ${NAME} <command> [options]
+const USAGE = `${DISPLAY_NAME}: forward-only SQL migrations for Postgres.
+
+Usage: ${NAME} <command> [options]
 
 Commands:
   ping                   Test the connection settings
@@ -72,7 +74,7 @@ export interface Io {
 /** @param date `YYYY-MM-DD HH:MM:SSZ` */
 const formatTimestamp = (date: Date) => `${date.toISOString().slice(0, 19).replace("T", " ")}Z`;
 
-const isUsageError = (err: unknown) => err instanceof AcmeError && err.code === "USAGE";
+const isUsageError = (err: unknown) => err instanceof MonarchError && err.code === "USAGE";
 
 /**
  * Runs the CLI and returns the exit code. The only place that prints.
@@ -99,7 +101,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
     try {
       parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
     } catch (e) {
-      throw new AcmeError("USAGE", e instanceof Error ? e.message : String(e));
+      throw new MonarchError("USAGE", e instanceof Error ? e.message : String(e));
     }
     const { values: flags, positionals } = parsed;
 
@@ -114,10 +116,10 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
     }
 
     const [command, ...rest] = positionals;
-    if (!command) throw new AcmeError("USAGE", "Missing command.");
+    if (!command) throw new MonarchError("USAGE", "Missing command.");
     for (const [flag, owner] of Object.entries(COMMAND_FLAGS)) {
       if (flags[flag as keyof typeof COMMAND_FLAGS] !== undefined && command !== owner) {
-        throw new AcmeError("USAGE", `Unknown option '--${flag}' for \`${command}\`.`);
+        throw new MonarchError("USAGE", `Unknown option '--${flag}' for \`${command}\`.`);
       }
     }
 
@@ -154,7 +156,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
       case "db": {
         const [sub, ...extra] = rest;
         if (!isDbCommand(sub)) {
-          throw new AcmeError(
+          throw new MonarchError(
             "USAGE",
             sub ? `Unknown db command '${sub}'.` : `Missing db command (${DB_COMMANDS.join(", ")}).`,
           );
@@ -163,7 +165,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
         return cmdDb(await load(), sub, flags);
       }
       default:
-        throw new AcmeError("USAGE", `Unknown command '${command}'.`);
+        throw new MonarchError("USAGE", `Unknown command '${command}'.`);
     }
   }
 
@@ -172,14 +174,14 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
   }
 
   function expectArgs(command: string, args: string[], min: number, max = min): void {
-    if (args.length < min) throw new AcmeError("USAGE", `Missing argument for \`${command}\`.`);
-    if (args.length > max) throw new AcmeError("USAGE", `Unexpected argument '${args[max]}' for \`${command}\`.`);
+    if (args.length < min) throw new MonarchError("USAGE", `Missing argument for \`${command}\`.`);
+    if (args.length > max) throw new MonarchError("USAGE", `Unexpected argument '${args[max]}' for \`${command}\`.`);
   }
 
   /** Prints a failure and returns the exit code. */
   function report(error: unknown): number {
     if (isUsageError(error)) {
-      err(`error: ${(error as AcmeError).message}`);
+      err(`error: ${(error as MonarchError).message}`);
       err();
       err(USAGE.trimEnd());
       return 2;
@@ -190,7 +192,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
       err();
       const failed = `${error.applied.length} applied, 1 failed.`;
       err(error.remaining > 0 ? `${failed} Later migrations were not attempted.` : failed);
-    } else if (error instanceof AcmeError) {
+    } else if (error instanceof MonarchError) {
       err(error.code === "ABORTED" ? error.message : `error: ${error.message}`);
     } else {
       err(`error: ${error instanceof Error ? error.message : String(error)}`);
@@ -206,7 +208,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
   async function confirm(question: string, { database, verb }: { database: string; verb: string }, yes?: boolean) {
     if (yes) return;
     if (!stdin.isTTY) {
-      throw new AcmeError(
+      throw new MonarchError(
         "NOT_CONFIRMED",
         `Refusing to ${verb} ${database} without confirmation: not running in a terminal. Pass --yes to continue.`,
       );
@@ -222,7 +224,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
     } finally {
       rl.close();
     }
-    throw new AcmeError("ABORTED", "Aborted.");
+    throw new MonarchError("ABORTED", "Aborted.");
   }
 
   async function cmdPing(config: Config): Promise<number> {
@@ -265,7 +267,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
   function progress(event: UpEvent | ResetEvent): void {
     switch (event.type) {
       case "waiting_for_lock":
-        out(`Waiting for another ${NAME} process to finish...`);
+        out(`Waiting for another ${DISPLAY_NAME} process to finish...`);
         break;
       case "applied":
         out(`${event.stem} applied ✅`);

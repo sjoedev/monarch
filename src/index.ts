@@ -5,7 +5,7 @@ export { loadConfig } from "./config.ts";
 export { ping } from "./db.ts";
 export { status, up, HistoryError, MigrationFailedError } from "./migrate.ts";
 export { createDatabase, dropDatabase, seed, reset } from "./admin.ts";
-export { AcmeError } from "./errors.ts";
+export { MonarchError } from "./errors.ts";
 
 export type { Config, ConnectionInfo, LoadConfigOptions, Settings, TableName } from "./config.ts";
 export type { PingResult } from "./db.ts";

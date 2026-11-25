@@ -25,12 +25,12 @@ export type ErrorCode =
   | "USAGE";
 
 /** An expected failure, as opposed to a bug. */
-export class AcmeError extends Error {
+export class MonarchError extends Error {
   readonly code: ErrorCode;
 
   constructor(code: ErrorCode, message: string, options?: ErrorOptions) {
     super(message, options);
-    this.name = "AcmeError";
+    this.name = "MonarchError";
     this.code = code;
   }
 }

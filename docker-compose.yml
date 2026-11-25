@@ -1,11 +1,11 @@
 # Postgres for the integration tests.
 #
 #   docker compose up -d --wait
-#   ACME_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
+#   MONARCH_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres npm test
 #
 # The second service is the oldest supported version (13), on port 5433:
 #
-#   ACME_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5433/postgres npm test
+#   MONARCH_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5433/postgres npm test
 
 services:
   postgres:

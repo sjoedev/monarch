@@ -1,8 +1,8 @@
-# acme — Postgres Migration Tool Design Doc
+# Monarch — Postgres Migration Tool Design Doc
 
 ## Overview
 
-acme is a forward-only SQL migration CLI for Node.js projects on Postgres. It installs as a devDependency and works with no configuration when a project has `db/migrations/` and `DATABASE_URL` in `.env`. "acme" is a working name.
+Monarch is a forward-only SQL migration CLI for Node.js projects on Postgres. It installs as a devDependency and works with no configuration when a project has `db/migrations/` and `DATABASE_URL` in `.env`. It is published as `@sjoedev/monarch`; the binary is `monarch`.
 
 This doc is the build spec. Every decision in it is settled unless it is listed under Open questions at the end.
 
@@ -12,7 +12,7 @@ This doc is the build spec. Every decision in it is settled unless it is listed 
 - **Dev databases are disposable.** Local databases are dropped and rebuilt from migrations plus `seed.sql`, never rolled back.
 - **Applied migrations are immutable.** The tool stores a checksum per migration and refuses to run when an applied file has changed or gone missing.
 - **History is linear.** A pending migration older than the newest applied one is an error, not something to run silently.
-- **Zero config for the common case.** Every setting has a default; `acme.json` is optional.
+- **Zero config for the common case.** Every setting has a default; `monarch.json` is optional.
 - **Minimal dependencies.** `pg` is the only runtime dependency. Everything else uses Node 22+ built-ins.
 
 ### Goals
@@ -44,7 +44,7 @@ my-app/
       20261110093015-add-orders.sql
       20261118170422.sql    (unnamed: the name is optional)
     seed.sql            (optional)
-  acme.json             (optional)
+  monarch.json             (optional)
   .env                  (optional)
   package.json
 ```
@@ -56,15 +56,15 @@ my-app/
 - The name, when present, is a slug: lowercase ASCII letters, digits, and single hyphens. `20261118170422.sql` is a valid unnamed migration.
 - The stem is the filename without `.sql`: `20261101120000-create-users`, or `20261118170422` when unnamed. Output shows the stem. The database and `--to` use the ID alone.
 
-### Slugging names for `acme new`
+### Slugging names for `monarch new`
 
 1. If there's no name argument, or it's an empty string, the file is unnamed (`<id>.sql`). Skip the remaining steps.
 2. Lowercase the input.
 3. Replace every run of characters outside `[a-z0-9]` with a single `-`.
 4. Trim leading and trailing `-`.
-5. If a non-empty argument slugs to nothing, such as `acme new "!!!"`, that's a usage error. It's more likely a typo than a choice to leave the file unnamed.
+5. If a non-empty argument slugs to nothing, such as `monarch new "!!!"`, that's a usage error. It's more likely a typo than a choice to leave the file unnamed.
 
-Examples: `acme new "Add Users Table!"` creates `20261125143000-add-users-table.sql`. `acme new` with no name creates `20261125143000.sql`.
+Examples: `monarch new "Add Users Table!"` creates `20261125143000-add-users-table.sql`. `monarch new` with no name creates `20261125143000.sql`.
 
 ### Discovery rules
 
@@ -91,32 +91,32 @@ The checksum is the lowercase hex SHA-256 of the normalized text (`node:crypto`)
 
 ## Configuration
 
-Every setting is optional. CLI flags override `acme.json`, which overrides the defaults. The connection string is never stored in config: it comes from a real environment variable first, then from `.env`.
+Every setting is optional. CLI flags override `monarch.json`, which overrides the defaults. The connection string is never stored in config: it comes from a real environment variable first, then from `.env`.
 
 ### Settings
 
-| Key (`acme.json`) | CLI flag                 | Default                             | Meaning                                                                                 |
-| ----------------- | ------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------- |
-| `dir`             | `--dir <path>`           | `"db"`                              | Base folder. Migrations live in `<dir>/migrations/`, the seed file at `<dir>/seed.sql`. |
-| `table`           | `--table <name>`         | `"acme_migrations"`                 | Migrations table. May include a schema: `"ops.acme_migrations"`.                        |
-| `envFile`         | `--env-file <path>`      | `".env"`                            | Dotenv file to read. A missing file is not an error.                                    |
-| `urlEnv`          | `--url-env <NAME>`       | `"DATABASE_URL"`                    | Name of the variable holding the connection string.                                     |
-| `allowedHosts`    | none                     | `["localhost", "127.0.0.1", "::1"]` | Hosts the `db` commands may touch (see Safety). Config only, on purpose.                |
-| `lockTimeout`     | `--lock-timeout <value>` | unset                               | Postgres `lock_timeout` for migrations, such as `"5s"`. Unset means wait indefinitely.  |
+| Key (`monarch.json`) | CLI flag                 | Default                             | Meaning                                                                                 |
+| -------------------- | ------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `dir`                | `--dir <path>`           | `"db"`                              | Base folder. Migrations live in `<dir>/migrations/`, the seed file at `<dir>/seed.sql`. |
+| `table`              | `--table <name>`         | `"monarch_migrations"`              | Migrations table. May include a schema: `"ops.monarch_migrations"`.                     |
+| `envFile`            | `--env-file <path>`      | `".env"`                            | Dotenv file to read. A missing file is not an error.                                    |
+| `urlEnv`             | `--url-env <NAME>`       | `"DATABASE_URL"`                    | Name of the variable holding the connection string.                                     |
+| `allowedHosts`       | none                     | `["localhost", "127.0.0.1", "::1"]` | Hosts the `db` commands may touch (see Safety). Config only, on purpose.                |
+| `lockTimeout`        | `--lock-timeout <value>` | unset                               | Postgres `lock_timeout` for migrations, such as `"5s"`. Unset means wait indefinitely.  |
 
 Other global flags:
 
-- `--config <path>` reads a config file other than `./acme.json`. A missing file given explicitly is an error; a missing default `./acme.json` is not.
+- `--config <path>` reads a config file other than `./monarch.json`. A missing file given explicitly is an error; a missing default `./monarch.json` is not.
 - `--force` lets `db` commands run against hosts outside `allowedHosts`.
 - `--yes` skips the confirmation prompt on `db drop` and `db reset`.
 - `--help` and `--version`.
 
-### Example `acme.json`
+### Example `monarch.json`
 
 ```json
 {
   "dir": "database",
-  "table": "ops.acme_migrations",
+  "table": "ops.monarch_migrations",
   "envFile": ".env.local",
   "urlEnv": "APP_DATABASE_URL",
   "allowedHosts": ["localhost", "127.0.0.1", "::1", "db"],
@@ -127,7 +127,7 @@ Other global flags:
 ### Paths
 
 - The project root is the current working directory. npm scripts and `npx` run from the package root.
-- Relative paths in `acme.json` resolve against the directory holding `acme.json`.
+- Relative paths in `monarch.json` resolve against the directory holding `monarch.json`.
 - Relative paths in CLI flags resolve against the current working directory.
 
 ### Validation
@@ -153,10 +153,10 @@ Wherever the connection is shown, print only `user@host:port/database`. Never pr
 
 ## Migrations table
 
-State lives in one table, `acme_migrations` by default, with one row per applied migration. `up` creates it on first use.
+State lives in one table, `monarch_migrations` by default, with one row per applied migration. `up` creates it on first use.
 
 ```sql
-create table if not exists acme_migrations (
+create table if not exists monarch_migrations (
   id          text primary key,         -- '20261101120000'
   name        text not null,            -- 'create-users', or '' when unnamed
   checksum    text not null,            -- sha256 hex of normalized file
@@ -166,7 +166,7 @@ create table if not exists acme_migrations (
 
 ### Rules
 
-- Always use the fully quoted name in queries, such as `"ops"."acme_migrations"`. A migration that changes `search_path` then can't break the tool's own bookkeeping.
+- Always use the fully quoted name in queries, such as `"ops"."monarch_migrations"`. A migration that changes `search_path` then can't break the tool's own bookkeeping.
 - With a schema-qualified name, `up` runs `create schema if not exists` for that schema before creating the table.
 - Only `up` and `db reset` create the schema and table, after taking the advisory lock.
 - `status` is read-only. If the table doesn't exist, every migration counts as pending.
@@ -177,36 +177,36 @@ create table if not exists acme_migrations (
 
 There are eight commands: four for migrations and four dev-only `db` commands.
 
-| Command                 | Needs DB | Dev-only guard | Takes lock | Purpose                                      |
-| ----------------------- | -------- | -------------- | ---------- | -------------------------------------------- |
-| `acme ping`             | yes      | no             | no         | Test connection settings                     |
-| `acme status [--check]` | yes      | no             | no         | Show applied, pending and problem migrations |
-| `acme new [name]`       | no       | no             | no         | Create a migration file                      |
-| `acme up [--to <id>]`   | yes      | no             | yes        | Apply pending migrations                     |
-| `acme db create`        | yes      | yes            | no         | Create the database                          |
-| `acme db drop`          | yes      | yes            | no         | Drop the database                            |
-| `acme db seed`          | yes      | yes            | no         | Run `seed.sql`                               |
-| `acme db reset`         | yes      | yes            | yes        | Drop if it exists, create, migrate, seed     |
+| Command                    | Needs DB | Dev-only guard | Takes lock | Purpose                                      |
+| -------------------------- | -------- | -------------- | ---------- | -------------------------------------------- |
+| `monarch ping`             | yes      | no             | no         | Test connection settings                     |
+| `monarch status [--check]` | yes      | no             | no         | Show applied, pending and problem migrations |
+| `monarch new [name]`       | no       | no             | no         | Create a migration file                      |
+| `monarch up [--to <id>]`   | yes      | no             | yes        | Apply pending migrations                     |
+| `monarch db create`        | yes      | yes            | no         | Create the database                          |
+| `monarch db drop`          | yes      | yes            | no         | Drop the database                            |
+| `monarch db seed`          | yes      | yes            | no         | Run `seed.sql`                               |
+| `monarch db reset`         | yes      | yes            | yes        | Drop if it exists, create, migrate, seed     |
 
 An unknown command or flag, or a missing argument, prints usage to stderr and exits with code 2.
 
-### `acme ping`
+### `monarch ping`
 
 Connects and runs `select current_database(), current_user, current_setting('server_version')`.
 
 ```
-$ acme ping
+$ monarch ping
 Connected to app@localhost:5432/app_dev (PostgreSQL 17.2) ✅
 ```
 
 On failure, it prints the redacted target and the `pg` error, then exits 1.
 
-### `acme status [--check]`
+### `monarch status [--check]`
 
 Reads files and the migrations table and prints one line per migration in ID order, followed by any problems. It is read-only and takes no lock.
 
 ```
-$ acme status
+$ monarch status
 20261101120000-create-users   applied  2026-11-01 12:03:11Z
 20261110093015-add-orders     applied  2026-11-10 09:31:47Z
 20261125143000-add-index      pending
@@ -228,7 +228,7 @@ Problems:
 
 Exit codes: 1 if there are problems, 0 otherwise. With `--check`, pending migrations also exit 1, which is useful as a CI gate.
 
-### `acme new [name]`
+### `monarch new [name]`
 
 1. Slug the name (see Project layout). With no name, the file is unnamed: `<id>.sql`.
 2. Build the ID from the current UTC time. If that ID already exists, add one second until it's unique.
@@ -241,14 +241,14 @@ New files start with this template:
 ```sql
 -- 20261125143000-add-users-table
 -- Runs in a transaction. To opt out, add a line reading exactly:
---   -- acme:no-transaction
+--   -- monarch:no-transaction
 -- to this header. Opted-out files must contain a single statement.
 
 ```
 
 `new` never connects to the database and never needs the connection string.
 
-### `acme up [--to <id>]`
+### `monarch up [--to <id>]`
 
 Applies every pending migration in ID order. `--to <id>` stops after that migration. The full algorithm is in Execution semantics.
 
@@ -259,7 +259,7 @@ Applies every pending migration in ID order. `--to <id>` stops after that migrat
 Output:
 
 ```
-$ acme up
+$ monarch up
 20261101120000-create-users applied ✅
 20261110093015-add-orders applied ✅
 20261125143000-add-index ERROR ❌
@@ -277,14 +277,14 @@ error: column "user_id" does not exist
 - On success it ends with `N applied.`
 - Migrations applied before a failure stay applied. That is the forward-only model.
 
-### `acme db create`
+### `monarch db create`
 
 Connects to the maintenance database and runs `create database <name>`, where the name is the database in the connection URL.
 
 - The maintenance connection is the same URL with the database path replaced by `postgres`. If that connection fails with "database does not exist", retry with `template1`.
 - If the database already exists, print `Database app_dev already exists.` and exit 1.
 
-### `acme db drop`
+### `monarch db drop`
 
 Runs `drop database if exists <name> with (force)` from the maintenance database. This needs Postgres 13+ and ends other sessions on that database.
 
@@ -292,7 +292,7 @@ Runs `drop database if exists <name> with (force)` from the maintenance database
 - If the database doesn't exist, print `Database app_dev does not exist.` and exit 0.
 - Always refuses `postgres`, `template0` and `template1`, even with `--force`.
 
-### `acme db seed`
+### `monarch db seed`
 
 Runs `<dir>/seed.sql` against the target database as a single transaction (`begin`, then the file, then `commit`, or `rollback` on error).
 
@@ -300,7 +300,7 @@ Runs `<dir>/seed.sql` against the target database as a single transaction (`begi
 - It does not check migration status first.
 - Output: `Seeded from db/seed.sql ✅`, or the error formatted as in `up`.
 
-### `acme db reset`
+### `monarch db reset`
 
 Runs the full dev rebuild in one command, with one confirmation up front:
 
@@ -310,7 +310,7 @@ Runs the full dev rebuild in one command, with one confirmation up front:
 4. Run the seed if `seed.sql` exists. If it doesn't, print `No seed file, skipping.`
 
 ```
-$ acme db reset
+$ monarch db reset
 This will DROP and recreate app_dev on localhost:5432. Continue? [y/N] y
 Dropped app_dev
 Created app_dev
@@ -360,11 +360,11 @@ Migration files must not contain their own `BEGIN`, `COMMIT` or `ROLLBACK`. Docu
 Some statements can't run inside a transaction, such as `CREATE INDEX CONCURRENTLY`, `REINDEX CONCURRENTLY` and `VACUUM`. A migration opts out with a directive line in its leading comment block:
 
 ```sql
--- acme:no-transaction
+-- monarch:no-transaction
 create index concurrently if not exists orders_user_id_idx on orders (user_id);
 ```
 
-- **Detection:** scan lines from the top while each line is blank or starts with `--`. If any trimmed line equals `-- acme:no-transaction` exactly, the migration is non-transactional. Stop scanning at the first SQL line.
+- **Detection:** scan lines from the top while each line is blank or starts with `--`. If any trimmed line equals `-- monarch:no-transaction` exactly, the migration is non-transactional. Stop scanning at the first SQL line.
 - **Execution:** run the contents with no `BEGIN`. If it succeeds, insert the row as a separate autocommitted statement.
 - **One statement per file.** Postgres runs a multi-statement simple query as one implicit transaction, so `CONCURRENTLY` fails if anything else shares the file. The tool doesn't enforce this, but documents it and puts it in the `new` template.
 - **Partial failure:** if the statement succeeds but the insert fails (for example, the connection drops), the change is applied but not recorded. Write these migrations so they can run twice safely (`IF NOT EXISTS`). A failed `CREATE INDEX CONCURRENTLY` can leave an `INVALID` index behind; the fix is a forward migration or a manual drop.
@@ -374,8 +374,8 @@ create index concurrently if not exists orders_user_id_idx on orders (user_id);
 
 Only one `up` (or the migrate step of `db reset`) may run per database and table at a time.
 
-- Lock key: `select pg_try_advisory_lock(hashtext($1))` with `$1 = 'acme:' + <fully qualified table name>`. Two tools with different tables in one database don't block each other.
-- If the try fails, print `Waiting for another acme process to finish...` and call the blocking `pg_advisory_lock` with the same key.
+- Lock key: `select pg_try_advisory_lock(hashtext($1))` with `$1 = 'monarch:' + <fully qualified table name>`. Two tools with different tables in one database don't block each other.
+- If the try fails, print `Waiting for another Monarch process to finish...` and call the blocking `pg_advisory_lock` with the same key.
 - Read the applied rows only **after** the lock is held, so a run that waited sees what the other process applied.
 - The lock is session-level and is released in `finally`. If the process dies, Postgres releases it when the connection closes.
 
@@ -397,8 +397,8 @@ The error message tells the user what to do:
 ```
 Out-of-order migration: 20261105080000-add-tags is older than the latest
 applied migration (20261110093015). Rename it with a newer timestamp,
-for example by moving its contents into a file from `acme new add-tags`.
-In dev, then run `acme db reset`.
+for example by moving its contents into a file from `monarch new add-tags`.
+In dev, then run `monarch db reset`.
 ```
 
 This usually happens when a branch merges late. Renaming is cheap because dev databases are disposable, and production keeps one linear history. There is no override flag.
@@ -414,14 +414,14 @@ All four `db` commands are dev-only. They refuse to run unless the target host i
 - A host that is empty or starts with `/` is a Unix socket, so it's local and always allowed.
 - Compare exactly against `allowedHosts`. No wildcards or DNS lookups.
 - Default list: `["localhost", "127.0.0.1", "::1"]`. Docker Compose users add their service name, such as `"db"`.
-- `allowedHosts` can only be set in `acme.json`, which is committed. A production host never lands on the list by accident, and `--force` is the only one-off override.
+- `allowedHosts` can only be set in `monarch.json`, which is committed. A production host never lands on the list by accident, and `--force` is the only one-off override.
 
 Refusal message, exit 1:
 
 ```
 Refusing to run `db drop` against prod-db.example.com: host is not in
 allowedHosts (localhost, 127.0.0.1, ::1). db commands are for local
-databases. Add the host to allowedHosts in acme.json, or pass --force.
+databases. Add the host to allowedHosts in monarch.json, or pass --force.
 ```
 
 ### Confirmation
@@ -472,19 +472,19 @@ If there's no `position` (for example, errors in function bodies or constraint v
 
 ### Errors that aren't SQL errors
 
-- Raise every expected failure as an `AcmeError` with a stable `code` string, such as `CONFIG_INVALID`, `URL_MISSING`, `MIGRATION_DIR_MISSING`, `BAD_FILENAME`, `DUPLICATE_ID`, `DRIFT`, `OUT_OF_ORDER`, `HOST_NOT_ALLOWED`, `DB_EXISTS` or `NOT_CONFIRMED`.
+- Raise every expected failure as an `MonarchError` with a stable `code` string, such as `CONFIG_INVALID`, `URL_MISSING`, `MIGRATION_DIR_MISSING`, `BAD_FILENAME`, `DUPLICATE_ID`, `DRIFT`, `OUT_OF_ORDER`, `HOST_NOT_ALLOWED`, `DB_EXISTS` or `NOT_CONFIRMED`.
 - The CLI prints `error: <message>` with no stack trace.
-- Unexpected errors print the stack only when `ACME_DEBUG=1` is set.
+- Unexpected errors print the stack only when `MONARCH_DEBUG=1` is set.
 
 ## Package structure and programmatic API
 
-The CLI is a thin wrapper over a small ESM library. Core functions return data or throw `AcmeError`. They never print and never call `process.exit`; only `src/cli.js` does those.
+The CLI is a thin wrapper over a small ESM library. Core functions return data or throw `MonarchError`. They never print and never call `process.exit`; only `src/cli.js` does those.
 
 ### Package
 
 - `"type": "module"`, ESM only.
 - `"engines": { "node": ">=22" }`. Supported databases: Postgres 13+, required for `DROP DATABASE ... WITH (FORCE)`.
-- `"bin": { "acme": "bin/acme.js" }` and `"exports": { ".": "./src/index.js" }`.
+- `"bin": { "monarch": "bin/monarch.js" }` and `"exports": { ".": "./src/index.js" }`.
 - Runtime dependency: `pg` only.
 - Node built-ins used: `util.parseArgs` (CLI), `util.parseEnv` (`.env`), `node:crypto` (SHA-256), `node:fs/promises`, `node:path`, `node:readline/promises` (prompt), `node:test` (tests).
 - Plain JavaScript with JSDoc types. No build step.
@@ -492,14 +492,14 @@ The CLI is a thin wrapper over a small ESM library. Core functions return data o
 ### Files
 
 ```
-bin/acme.js       #!/usr/bin/env node -> main(process.argv.slice(2))
+bin/monarch.js       #!/usr/bin/env node -> main(process.argv.slice(2))
 src/cli.js        parseArgs, command dispatch, output formatting, prompts, exit codes
-src/config.js     load and validate acme.json, merge flags, resolve URL from env or .env, redaction
+src/config.js     load and validate monarch.json, merge flags, resolve URL from env or .env, redaction
 src/files.js      discover and validate migrations, normalize, checksum, slugify, write new files
 src/db.js         connect, advisory lock, ensure table, read applied rows, quote identifiers
 src/migrate.js    status() and up()
 src/admin.js      createDatabase, dropDatabase, seed, reset, maintenance URL, host guard
-src/errors.js     AcmeError, pg error formatting, position to line and column
+src/errors.js     MonarchError, pg error formatting, position to line and column
 src/index.js      public exports
 test/             node:test unit and integration tests
 ```
@@ -517,8 +517,8 @@ import {
   dropDatabase,
   seed,
   reset,
-  AcmeError,
-} from "acme";
+  MonarchError,
+} from "monarch";
 
 const config = await loadConfig({
   cwd: process.cwd(),
@@ -533,7 +533,7 @@ const r = await up(config, {
   to: undefined, // optional ID
   onEvent: (e) => {}, // { type: 'waiting_for_lock' | 'applied' | 'failed', stem, error? }
 });
-// { applied: [stem, ...] }; on failure throws an AcmeError with .applied and .failed
+// { applied: [stem, ...] }; on failure throws an MonarchError with .applied and .failed
 
 await reset(config, { force: false, onEvent }); // no prompt: confirming is the caller's job
 ```
@@ -546,13 +546,13 @@ await reset(config, { force: false, onEvent }); // no prompt: confirming is the 
 
 ## Testing and acceptance criteria
 
-Tests use `node:test` with no extra dependencies. Unit tests need nothing else. Integration tests need a real Postgres, given by `ACME_TEST_DATABASE_URL`, and are skipped with a notice when it isn't set.
+Tests use `node:test` with no extra dependencies. Unit tests need nothing else. Integration tests need a real Postgres, given by `MONARCH_TEST_DATABASE_URL`, and are skipped with a notice when it isn't set.
 
 ### Test setup
 
 - Use a `docker-compose.yml` with `postgres:17` on `localhost:5432` for local runs and CI.
-- Each integration test creates a uniquely named database (`acme_test_<random>`) and a temp project directory, and drops both in `after`.
-- Run the CLI as a child process (`node bin/acme.js ...`) for exit-code and output tests. Call the API directly for logic tests.
+- Each integration test creates a uniquely named database (`monarch_test_<random>`) and a temp project directory, and drops both in `after`.
+- Run the CLI as a child process (`node bin/monarch.js ...`) for exit-code and output tests. Call the API directly for logic tests.
 
 ### Unit tests
 
@@ -587,8 +587,8 @@ Tests use `node:test` with no extra dependencies. Unit tests need nothing else. 
 ### Acceptance criteria
 
 - [ ] All eight commands behave as specified in Commands, with the specified exit codes.
-- [ ] A project with only `db/migrations/*.sql` and `DATABASE_URL` in `.env` works with no `acme.json`.
-- [ ] Every setting in the Configuration table works from both `acme.json` and its CLI flag (where it has one).
+- [ ] A project with only `db/migrations/*.sql` and `DATABASE_URL` in `.env` works with no `monarch.json`.
+- [ ] Every setting in the Configuration table works from both `monarch.json` and its CLI flag (where it has one).
 - [ ] Drift and out-of-order checks block `up` before any SQL runs.
 - [ ] Each migration and its row commit or roll back together; no-transaction migrations work.
 - [ ] Concurrent `up` runs are serialized by the advisory lock.
@@ -603,7 +603,7 @@ Tests use `node:test` with no extra dependencies. Unit tests need nothing else. 
 
 Build in seven steps. Each ends with passing tests, so a coding agent can stop and hand off at any boundary.
 
-1. **Skeleton:** `package.json`, `bin/acme.js`, `src/cli.js` with `parseArgs`, `--help` and `--version`, the exit-code plumbing and `AcmeError`.
+1. **Skeleton:** `package.json`, `bin/monarch.js`, `src/cli.js` with `parseArgs`, `--help` and `--version`, the exit-code plumbing and `MonarchError`.
 2. **Config and files:** `config.js` and `files.js`, plus the `new` command. Unit tests for everything in them.
 3. **Connection:** URL resolution, redaction and `ping`. Add docker-compose and the integration test harness.
 4. **Status:** reading the table, drift checks, ordering checks and `status [--check]`.
@@ -622,7 +622,7 @@ Build in seven steps. Each ends with passing tests, so a coding agent can stop a
 
 ### Possible later additions
 
-- `acme baseline <id>` to adopt an existing database.
+- `monarch baseline <id>` to adopt an existing database.
 - A `seeds/` directory for multiple ordered seed files.
 - `--dry-run` on `up` to list what would run.
 - A `statementTimeout` setting alongside `lockTimeout`.
@@ -630,4 +630,4 @@ Build in seven steps. Each ends with passing tests, so a coding agent can stop a
 
 ### Open questions
 
-- Final package and binary name ("acme" is a placeholder). Renaming touches the binary, the default table name, the directive prefix (`acme:no-transaction`), the lock key prefix and the `ACME_*` environment variables. Keep these in a single constants module so the rename is one change.
+- None. The name is settled as Monarch (package `@sjoedev/monarch`, binary `monarch`). Everything derived from it lives in a single constants module.

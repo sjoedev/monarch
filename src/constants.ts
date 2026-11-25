@@ -1,9 +1,12 @@
-// Everything tied to the working name "acme" lives here, so renaming the
-// package is a change to this file (plus package.json and the README).
+// Everything tied to the tool's name lives here, so renaming the package is a
+// change to this file (plus package.json and the README).
 
-export const NAME = "acme";
-export const CONFIG_FILE = "acme.json";
-export const DEFAULT_TABLE = "acme_migrations";
+/** The name as typed on the command line and used in identifiers. */
+export const NAME = "monarch";
+/** The name as written in prose: help text, messages, documentation. */
+export const DISPLAY_NAME = "Monarch";
+export const CONFIG_FILE = "monarch.json";
+export const DEFAULT_TABLE = "monarch_migrations";
 export const DEFAULT_DIR = "db";
 export const DEFAULT_ENV_FILE = ".env";
 export const DEFAULT_URL_ENV = "DATABASE_URL";

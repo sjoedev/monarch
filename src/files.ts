@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { NO_TRANSACTION_DIRECTIVE } from "./constants.ts";
-import { AcmeError, hasErrnoCode } from "./errors.ts";
+import { NAME, NO_TRANSACTION_DIRECTIVE } from "./constants.ts";
+import { MonarchError, hasErrnoCode } from "./errors.ts";
 
 const FILENAME = /^(\d{14})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?\.sql$/;
 
@@ -26,10 +26,10 @@ export interface MigrationFile extends MigrationName {
 }
 
 /** Several problems with the files in the migrations directory, reported together. */
-export class FileErrors extends AcmeError {
-  readonly errors: readonly AcmeError[];
+export class FileErrors extends MonarchError {
+  readonly errors: readonly MonarchError[];
 
-  constructor(errors: readonly [AcmeError, ...AcmeError[]]) {
+  constructor(errors: readonly [MonarchError, ...MonarchError[]]) {
     super(errors[0].code, errors.map((e) => e.message).join("\n"));
     this.errors = errors;
   }
@@ -64,7 +64,7 @@ export function slugify(input: string | undefined): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (slug === "") {
-    throw new AcmeError(
+    throw new MonarchError(
       "USAGE",
       `The name ${JSON.stringify(input)} has no letters or digits to build a filename from.`,
     );
@@ -104,15 +104,15 @@ export async function discoverMigrations(migrationsDir: string): Promise<Migrati
     entries = await readdir(migrationsDir);
   } catch (err) {
     if (hasErrnoCode(err, "ENOENT") || hasErrnoCode(err, "ENOTDIR")) {
-      throw new AcmeError(
+      throw new MonarchError(
         "MIGRATION_DIR_MISSING",
-        `Migrations directory not found: ${migrationsDir}. Run \`acme new\` to create it.`,
+        `Migrations directory not found: ${migrationsDir}. Run \`${NAME} new\` to create it.`,
       );
     }
     throw err;
   }
 
-  const problems: AcmeError[] = [];
+  const problems: MonarchError[] = [];
   const seen = new Map<string, string>(); // id -> filename
   const migrations: MigrationFile[] = [];
 
@@ -124,7 +124,7 @@ export async function discoverMigrations(migrationsDir: string): Promise<Migrati
     const parsed = parseFilename(filename);
     if (!parsed) {
       problems.push(
-        new AcmeError(
+        new MonarchError(
           "BAD_FILENAME",
           `Bad migration filename: ${filename}. Expected <14-digit UTC timestamp>[-<lowercase-slug>].sql, ` +
             "such as 20261125143000-add-users.sql.",
@@ -135,7 +135,7 @@ export async function discoverMigrations(migrationsDir: string): Promise<Migrati
     const duplicateOf = seen.get(parsed.id);
     if (duplicateOf !== undefined) {
       problems.push(
-        new AcmeError("DUPLICATE_ID", `Duplicate migration ID ${parsed.id}: ${duplicateOf} and ${filename}.`),
+        new MonarchError("DUPLICATE_ID", `Duplicate migration ID ${parsed.id}: ${duplicateOf} and ${filename}.`),
       );
       continue;
     }
