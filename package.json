@@ -21,7 +21,7 @@
     "README.md"
   ],
   "scripts": {
-    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "clean": "rimraf dist",
     "build": "pnpm clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc",
     "test": "pnpm build && node --test \"test/**/*.test.ts\"",
@@ -35,6 +35,7 @@
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "prettier": "^3.10.1",
+    "rimraf": "^6.1.4",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@12.14.0+sha512.c18ba6d87993d3d164cb5e8948f32b2c06ee854487e06cd8d86781342fb3e5bb4634367034711e86802baa9c37bea906ce1929ad08d70884c97d801df13389a6"
