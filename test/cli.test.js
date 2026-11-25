@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { after, describe, test } from "node:test";
+import { main } from "../src/cli.js";
+
+const dirs = [];
+async function tempDir() {
+  const dir = await mkdtemp(path.join(tmpdir(), "acme-cli-"));
+  dirs.push(dir);
+  return dir;
+}
+after(() => Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))));
+
+/** Runs main() with captured output. */
+async function run(argv, { env = {}, stdin, cwd } = {}) {
+  let stdout = "";
+  let stderr = "";
+  const code = await main(argv, {
+    cwd: cwd ?? (await tempDir()),
+    env,
+    stdin,
+    stdout: { write: (s) => (stdout += s) },
+    stderr: { write: (s) => (stderr += s) },
+  });
+  return { code, stdout, stderr };
+}
+
+/** A stdin that looks like a terminal and answers prompts with `answer`. */
+function terminal(answer) {
+  const stream = new PassThrough();
+  stream.isTTY = true;
+  stream.end(`${answer}\n`);
+  return stream;
+}
+
+describe("usage errors exit 2 and print usage to stderr", () => {
+  for (const argv of [
+    [],
+    ["bogus"],
+    ["--nope"],
+    ["up", "--to"],
+    ["up", "extra"],
+    ["status", "--to", "1"],
+    ["up", "--check"],
+    ["new", "a", "b"],
+    ["db"],
+    ["db", "explode"],
+    ["db", "drop", "extra"],
+    ["ping", "--url", "postgres://x"],
+  ]) {
+    test(`acme ${argv.join(" ")}`, async () => {
+      const r = await run(argv);
+      assert.equal(r.code, 2, r.stderr);
+      assert.equal(r.stdout, "");
+      assert.match(r.stderr, /^error: /);
+      assert.match(r.stderr, /Usage: acme <command>/);
+    });
+  }
+
+  test("there is no --url flag", async () => {
+    const r = await run(["ping", "--url", "postgres://x"]);
+    assert.match(r.stderr, /Unknown option '--url'/);
+  });
+});
+
+describe("help and version", () => {
+  test("--help prints usage to stdout and exits 0", async () => {
+    const r = await run(["--help"]);
+    assert.equal(r.code, 0);
+    assert.match(r.stdout, /Usage: acme <command>/);
+    assert.equal(r.stderr, "");
+  });
+  test("--version prints the package version", async () => {
+    const r = await run(["--version"]);
+    assert.equal(r.code, 0);
+    assert.match(r.stdout, /^\d+\.\d+\.\d+\n$/);
+  });
+});
+
+describe("new", () => {
+  test("creates a file and prints its relative path, with no database URL", async () => {
+    const cwd = await tempDir();
+    const r = await run(["new", "Add Users Table!"], { cwd });
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^Created db\/migrations\/\d{14}-add-users-table\.sql\n$/);
+    assert.equal((await readdir(path.join(cwd, "db", "migrations"))).length, 1);
+  });
+
+  test("with no name the file is unnamed", async () => {
+    const r = await run(["new"]);
+    assert.match(r.stdout, /^Created db\/migrations\/\d{14}\.sql\n$/);
+  });
+
+  test("an empty name is also unnamed", async () => {
+    const r = await run(["new", ""]);
+    assert.match(r.stdout, /^Created db\/migrations\/\d{14}\.sql\n$/);
+  });
+
+  test("a name that slugs to nothing is a usage error and writes nothing", async () => {
+    const cwd = await tempDir();
+    const r = await run(["new", "!!!"], { cwd });
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /error: The name "!!!" has no letters or digits/);
+    assert.deepEqual(await readdir(cwd), []);
+  });
+
+  test("honours --dir and acme.json", async () => {
+    const cwd = await tempDir();
+    const flag = await run(["new", "x", "--dir", "database"], { cwd });
+    assert.match(flag.stdout, /^Created database\/migrations\//);
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(cwd, "acme.json"), JSON.stringify({ dir: "from-config" }));
+    const file = await run(["new", "y"], { cwd });
+    assert.match(file.stdout, /^Created from-config\/migrations\//);
+  });
+
+  test("a bad acme.json is reported with its name", async () => {
+    const cwd = await tempDir();
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(cwd, "acme.json"), '{"dri": "x"}');
+    const r = await run(["new"], { cwd });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /acme\.json: unknown key "dri"/);
+  });
+});
+
+describe("commands that need a database", () => {
+  const url = "postgres://app:s3cr3t-pw@localhost:1/app";
+
+  test("a missing URL is reported before anything else", async () => {
+    for (const argv of [["ping"], ["status"], ["up"], ["db", "create"]]) {
+      const r = await run(argv);
+      assert.equal(r.code, 1, argv.join(" "));
+    }
+    const r = await run(["ping"]);
+    assert.equal(r.stderr, "error: DATABASE_URL is not set (checked the environment and .env).\n");
+  });
+
+  test("--url-env and --env-file change where the URL is read from", async () => {
+    const r = await run(["ping", "--url-env", "APP_URL"], { env: { DATABASE_URL: url } });
+    assert.equal(r.stderr, "error: APP_URL is not set (checked the environment and .env).\n");
+    const r2 = await run(["ping", "--env-file", "config/.env.local"]);
+    assert.match(r2.stderr, /checked the environment and config\/\.env\.local\)/);
+  });
+
+  test("connection failures show the redacted target and never the password", async () => {
+    const r = await run(["ping"], { env: { DATABASE_URL: url } });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /^error: Could not connect to app@localhost:1\/app: /);
+    assert.ok(!r.stderr.includes("s3cr3t-pw"));
+  });
+
+  test("a malformed URL is reported without echoing it", async () => {
+    const r = await run(["ping"], { env: { DATABASE_URL: "not a url, pw=s3cr3t-pw" } });
+    assert.equal(r.code, 1);
+    assert.ok(!r.stderr.includes("s3cr3t-pw"));
+  });
+});
+
+describe("db drop and db reset confirmation", () => {
+  const url = "postgres://app:s3cr3t-pw@localhost:1/app_dev";
+
+  test("a terminal user answering no aborts with exit 1", async () => {
+    for (const answer of ["n", "", "maybe", "no"]) {
+      const r = await run(["db", "drop"], { env: { DATABASE_URL: url }, stdin: terminal(answer) });
+      assert.equal(r.code, 1, answer);
+      assert.equal(r.stderr, "Aborted.\n", answer);
+      assert.match(r.stdout, /^This will DROP app_dev on localhost:1\. Continue\? \[y\/N\] /);
+    }
+  });
+
+  test("y or yes in any case goes ahead", async () => {
+    for (const answer of ["y", "YES", "Yes"]) {
+      const r = await run(["db", "drop"], { env: { DATABASE_URL: url }, stdin: terminal(answer) });
+      // It got as far as connecting (to a closed port), so it was not aborted.
+      // (to the maintenance database, which is where drop runs).
+      assert.match(r.stderr, /Could not connect to app@localhost:1\/postgres/, answer);
+    }
+  });
+
+  test("reset words the prompt differently", async () => {
+    const r = await run(["db", "reset"], { env: { DATABASE_URL: url }, stdin: terminal("n") });
+    assert.match(r.stdout, /This will DROP and recreate app_dev on localhost:1\. Continue\? \[y\/N\]/);
+  });
+
+  test("without a terminal and without --yes it refuses", async () => {
+    const stdin = new PassThrough();
+    stdin.end();
+    for (const sub of ["drop", "reset"]) {
+      const r = await run(["db", sub], { env: { DATABASE_URL: url }, stdin });
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /without confirmation: not running in a terminal\. Pass --yes/);
+      assert.ok(!r.stderr.includes("Could not connect"));
+    }
+  });
+
+  test("--yes skips the prompt", async () => {
+    const r = await run(["db", "drop", "--yes"], { env: { DATABASE_URL: url } });
+    assert.ok(!r.stdout.includes("Continue?"));
+    assert.match(r.stderr, /Could not connect/);
+  });
+
+  test("the host guard runs before the prompt", async () => {
+    const r = await run(["db", "drop"], {
+      env: { DATABASE_URL: "postgres://u:p@prod.example.com/app" },
+      stdin: terminal("y"),
+    });
+    assert.equal(r.code, 1);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /Refusing to run `db drop` against prod\.example\.com/);
+  });
+
+  test("a system database is refused even with --force --yes", async () => {
+    const r = await run(["db", "drop", "--force", "--yes"], {
+      env: { DATABASE_URL: "postgres://u:p@prod.example.com/postgres" },
+    });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /system database/);
+  });
+});

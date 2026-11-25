@@ -1,0 +1,27 @@
+{
+  "name": "acme",
+  "version": "0.1.0",
+  "description": "Forward-only SQL migration CLI for Node.js projects on Postgres",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "acme": "bin/acme.js"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
