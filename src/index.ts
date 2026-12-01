@@ -1,5 +1,7 @@
+import path from "node:path";
 import { displayPath, type Config } from "./config.ts";
-import { createMigrationFile, type CreateMigrationOptions, type MigrationName } from "./files.ts";
+import { CONFIG_FILE } from "./constants.ts";
+import { createMigrationFile, scaffold, type CreateMigrationOptions, type MigrationName } from "./files.ts";
 
 export { loadConfig } from "./config.ts";
 export { ping } from "./db.ts";
@@ -19,6 +21,33 @@ export interface NewMigration extends MigrationName {
   path: string;
   /** Path relative to the project root, with forward slashes. */
   relativePath: string;
+}
+
+export interface InitOptions {
+  /** Also create an empty seed file. */
+  seed?: boolean;
+  /** Also create `monarch.json`, holding `{}`. */
+  config?: boolean;
+}
+
+export interface InitResult {
+  /** Relative to the project root, with forward slashes. Directories end in `/`. */
+  path: string;
+  /** False when it already existed and was left alone. */
+  created: boolean;
+}
+
+/** Creates the default directory structure. Never overwrites. Needs no database connection. */
+export async function init(config: Config, options: InitOptions = {}): Promise<InitResult[]> {
+  const results = await scaffold({
+    migrationsDir: config.migrationsDir,
+    seedFile: options.seed ? config.seedFile : undefined,
+    configFile: options.config ? path.join(config.root, CONFIG_FILE) : undefined,
+  });
+  return results.map((r) => ({
+    path: displayPath(config, r.path) + (r.path === config.migrationsDir ? "/" : ""),
+    created: r.created,
+  }));
 }
 
 /** Creates a new migration file. Needs no database connection. */

@@ -184,11 +184,7 @@ async function takenIds(migrationsDir: string): Promise<Set<string>> {
  * @param name slug, or "" for an unnamed file
  */
 export function migrationTemplate(id: string, name: string): string {
-  return [
-    `-- ${name ? `${id}-${name}` : id}`,
-    "",
-    "",
-  ].join("\n");
+  return [`-- ${name ? `${id}-${name}` : id}`, "", ""].join("\n");
 }
 
 export interface CreateMigrationOptions {
@@ -220,4 +216,46 @@ export async function createMigrationFile(
     }
     when = new Date(parseId(formatId(when)).getTime() + 1000);
   }
+}
+
+export interface ScaffoldOptions {
+  migrationsDir: string;
+  /** Create this empty seed file too. */
+  seedFile?: string;
+  /** Create this config file too, holding `{}`. */
+  configFile?: string;
+}
+
+/** A path scaffolded by {@link scaffold}, and whether this call created it. */
+export interface Scaffolded {
+  path: string;
+  created: boolean;
+}
+
+/** Creates the migrations directory and any requested files. Never overwrites. */
+export async function scaffold({ migrationsDir, seedFile, configFile }: ScaffoldOptions): Promise<Scaffolded[]> {
+  const results: Scaffolded[] = [];
+  const existed = await stat(migrationsDir).then(
+    (s) => s.isDirectory(),
+    () => false,
+  );
+  await mkdir(migrationsDir, { recursive: true });
+  results.push({ path: migrationsDir, created: !existed });
+
+  for (const [file, contents] of [
+    [seedFile, ""],
+    // An empty file is not valid JSON, so every later command would reject it.
+    [configFile, "{}\n"],
+  ] as const) {
+    if (!file) continue;
+    await mkdir(path.dirname(file), { recursive: true });
+    try {
+      await writeFile(file, contents, { flag: "wx" });
+      results.push({ path: file, created: true });
+    } catch (err) {
+      if (!hasErrnoCode(err, "EEXIST")) throw err;
+      results.push({ path: file, created: false });
+    }
+  }
+  return results;
 }

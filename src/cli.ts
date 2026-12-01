@@ -7,7 +7,7 @@ import { loadConfig, scrub, type Config } from "./config.ts";
 import { DEBUG_ENV, DISPLAY_NAME, NAME } from "./constants.ts";
 import { ping } from "./db.ts";
 import { MonarchError } from "./errors.ts";
-import { newMigration } from "./index.ts";
+import { init, newMigration } from "./index.ts";
 import { MigrationFailedError, status, up, type UpEvent } from "./migrate.ts";
 
 const OPTIONS = {
@@ -20,6 +20,7 @@ const OPTIONS = {
   force: { type: "boolean" },
   yes: { type: "boolean" },
   check: { type: "boolean" },
+  seed: { type: "boolean" },
   to: { type: "string" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
@@ -32,6 +33,8 @@ Usage: ${NAME} <command> [options]
 Commands:
   ping                   Test the connection settings
   status [--check]       Show applied, pending and problem migrations
+  init [--seed] [--config]
+                         Create the migrations folder
   new [name]             Create a migration file
   up [--to <id>]         Apply pending migrations
   db create              Create the database (dev only)
@@ -46,6 +49,8 @@ Options:
   --url-env <NAME>       Variable holding the connection string (default: DATABASE_URL)
   --lock-timeout <value> Postgres lock_timeout for migrations, such as 5s
   --config <path>        Config file to read (default: ./${NAME}.json)
+  --seed                 With init: also create an empty seed.sql
+  --config               With init: also create ${NAME}.json (takes no path there)
   --check                With status: exit 1 when migrations are pending
   --to <id>              With up: stop after this migration ID
   --force                Let db commands run against hosts outside allowedHosts
@@ -55,7 +60,7 @@ Options:
 `;
 
 /** Flags that only make sense for one command. */
-const COMMAND_FLAGS = { check: "status", to: "up" } as const;
+const COMMAND_FLAGS = { check: "status", to: "up", seed: "init" } as const;
 
 const DB_COMMANDS = ["create", "drop", "seed", "reset"] as const;
 type DbCommand = (typeof DB_COMMANDS)[number];
@@ -99,7 +104,13 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
   async function run(): Promise<number> {
     let parsed;
     try {
-      parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
+      // `init` uses --config as a switch; everywhere else it takes a path.
+      const first = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: false });
+      // The cast keeps the flag types; for init, `config` is read as a boolean below.
+      const options = (
+        first.positionals[0] === "init" ? { ...OPTIONS, config: { type: "boolean" } } : OPTIONS
+      ) as typeof OPTIONS;
+      parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
     } catch (e) {
       throw new MonarchError("USAGE", e instanceof Error ? e.message : String(e));
     }
@@ -127,7 +138,7 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
       const config = await loadConfig({
         cwd,
         env,
-        configPath: flags.config,
+        configPath: typeof flags.config === "string" ? flags.config : undefined,
         overrides: {
           dir: flags.dir,
           table: flags.table,
@@ -147,6 +158,9 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
       case "status":
         expectArgs(command, rest, 0);
         return cmdStatus(await load(), flags.check ?? false);
+      case "init":
+        expectArgs(command, rest, 0);
+        return cmdInit(await load(), { seed: flags.seed ?? false, config: (flags.config as unknown) === true });
       case "new":
         expectArgs(command, rest, 0, 1);
         return cmdNew(await load(), rest[0]);
@@ -255,6 +269,13 @@ export async function main(argv: string[], io: Io = {}): Promise<number> {
       for (const p of problems) out(`  ${label[p.kind].padEnd(14)}${p.stem} (${p.detail})`);
     }
     return problems.length > 0 || (check && pending > 0) ? 1 : 0;
+  }
+
+  async function cmdInit(config: Config, options: { seed: boolean; config: boolean }): Promise<number> {
+    for (const r of await init(config, options)) {
+      out(r.created ? `Created ${r.path}` : `${r.path} already exists, skipping.`);
+    }
+    return 0;
   }
 
   async function cmdNew(config: Config, name: string | undefined): Promise<number> {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -218,5 +218,53 @@ describe("db drop and db reset confirmation", () => {
     });
     assert.equal(r.code, 1);
     assert.match(r.stderr, /system database/);
+  });
+});
+
+describe("init", () => {
+  test("creates an empty db/migrations and nothing else", async () => {
+    const cwd = await tempDir();
+    const r = await run(["init"], { cwd });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "Created db/migrations/\n");
+    assert.deepEqual(await readdir(path.join(cwd, "db")), ["migrations"]);
+    assert.deepEqual(await readdir(path.join(cwd, "db", "migrations")), []);
+    assert.equal((await readdir(cwd)).includes("monarch.json"), false);
+  });
+
+  test("--seed and --config add an empty seed.sql and a valid monarch.json", async () => {
+    const cwd = await tempDir();
+    const r = await run(["init", "--seed", "--config"], { cwd });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "Created db/migrations/\nCreated db/seed.sql\nCreated monarch.json\n");
+    assert.equal(await readFile(path.join(cwd, "db", "seed.sql"), "utf8"), "");
+    assert.deepEqual(JSON.parse(await readFile(path.join(cwd, "monarch.json"), "utf8")), {});
+    // The new config file must not break later commands.
+    assert.equal((await run(["new", "x"], { cwd })).code, 0);
+  });
+
+  test("never overwrites, and is safe to repeat", async () => {
+    const cwd = await tempDir();
+    await run(["init", "--seed"], { cwd });
+    await writeFile(path.join(cwd, "db", "seed.sql"), "select 1;\n");
+    const r = await run(["init", "--seed"], { cwd });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "db/migrations/ already exists, skipping.\ndb/seed.sql already exists, skipping.\n");
+    assert.equal(await readFile(path.join(cwd, "db", "seed.sql"), "utf8"), "select 1;\n");
+  });
+
+  test("honours --dir", async () => {
+    const cwd = await tempDir();
+    const r = await run(["init", "--dir", "database", "--seed"], { cwd });
+    assert.equal(r.stdout, "Created database/migrations/\nCreated database/seed.sql\n");
+  });
+
+  test("--seed is only for init, and --config keeps taking a path elsewhere", async () => {
+    assert.equal((await run(["new", "--seed"])).code, 2);
+    const r = await run(["init", "extra"]);
+    assert.equal(r.code, 2);
+    const cwd = await tempDir();
+    await writeFile(path.join(cwd, "other.json"), JSON.stringify({ dir: "custom" }));
+    assert.match((await run(["new", "--config", "other.json"], { cwd })).stdout, /^Created custom\/migrations\//);
   });
 });
