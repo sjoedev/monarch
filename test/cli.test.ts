@@ -77,6 +77,30 @@ describe("help and version", () => {
     assert.equal(r.code, 0);
     assert.match(r.stdout, /^\d+\.\d+\.\d+\n$/);
   });
+
+  test("--help keeps the init description on the same line as its label", async () => {
+    const r = await run(["--help"]);
+    const line = r.stdout.split("\n").find((l) => l.includes("init [--seed] [--config]"));
+    assert.ok(line, "no init entry in help");
+    assert.match(line, /Create the migrations folder/);
+  });
+
+  test("--help aligns every Commands and Options description in one column", async () => {
+    const r = await run(["--help"]);
+    const lines = r.stdout.split("\n");
+    const columns = new Set<number>();
+    for (const heading of ["Commands:", "Options:"]) {
+      const start = lines.indexOf(heading);
+      assert.notEqual(start, -1, `no ${heading} section`);
+      for (const line of lines.slice(start + 1)) {
+        if (line === "") break;
+        const entry = /^ {2}(\S.*?) {2,}(\S.*)$/.exec(line);
+        assert.ok(entry, `entry needs a label and a description separated by 2+ spaces: ${JSON.stringify(line)}`);
+        columns.add(line.length - entry[2]!.length);
+      }
+    }
+    assert.equal(columns.size, 1, `descriptions start at columns ${[...columns].join(", ")}`);
+  });
 });
 
 describe("new", () => {
