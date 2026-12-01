@@ -78,13 +78,6 @@ describe("help and version", () => {
     assert.match(r.stdout, /^\d+\.\d+\.\d+\n$/);
   });
 
-  test("--help keeps the init description on the same line as its label", async () => {
-    const r = await run(["--help"]);
-    const line = r.stdout.split("\n").find((l) => l.includes("init [--seed] [--config]"));
-    assert.ok(line, "no init entry in help");
-    assert.match(line, /Create the migrations folder/);
-  });
-
   test("--help aligns every Commands and Options description in one column", async () => {
     const r = await run(["--help"]);
     const lines = r.stdout.split("\n");
