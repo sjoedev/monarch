@@ -558,7 +558,7 @@ describe("integration: new", { skip: skipIntegration }, () => {
     assert.match(r.stdout, /^Created db\/migrations\/\d{14}-add-users-table\.sql\n$/);
     const file = /Created (\S+)/.exec(r.stdout)?.[1];
     assert.ok(file, r.stdout);
-    assert.match(await readFile(path.join(sb.root, file), "utf8"), /monarch:no-transaction/);
+    assert.match(await readFile(path.join(sb.root, file), "utf8"), /^-- \d{14}-add-users-table\n/);
   });
 
   test("a name that slugs to nothing exits 2", async () => {

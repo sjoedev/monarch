@@ -202,8 +202,7 @@ describe("createMigrationFile", () => {
     const made = await createMigrationFile(dir, { name: "Add Users Table!", now });
     assert.equal(made.stem, "20261125143000-add-users-table");
     const content = await readFile(made.path, "utf8");
-    assert.match(content, /^-- 20261125143000-add-users-table\n-- Runs in a transaction\./);
-    assert.match(content, /\n--   -- monarch:no-transaction\n/);
+    assert.equal(content, "-- 20261125143000-add-users-table\n\n");
     assert.equal(hasNoTransactionDirective(normalize(content)), false);
   });
 

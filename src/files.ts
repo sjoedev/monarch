@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NAME, NO_TRANSACTION_DIRECTIVE } from "./constants.ts";
-import { MonarchError, hasErrnoCode } from "./errors.ts";
+import { hasErrnoCode, MonarchError } from "./errors.ts";
 
 const FILENAME = /^(\d{14})(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?\.sql$/;
 
@@ -186,9 +186,6 @@ async function takenIds(migrationsDir: string): Promise<Set<string>> {
 export function migrationTemplate(id: string, name: string): string {
   return [
     `-- ${name ? `${id}-${name}` : id}`,
-    "-- Runs in a transaction. To opt out, add a line reading exactly:",
-    `--   ${NO_TRANSACTION_DIRECTIVE}`,
-    "-- to this header. Opted-out files must contain a single statement.",
     "",
     "",
   ].join("\n");
