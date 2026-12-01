@@ -13,7 +13,7 @@ description: Use when asked to fix a bug or build a feature from a GitHub issue.
 
 Try to have tests maintain a high signal-to-noise ratio. Typically, new tests should cover core functionality. A new test failing should indicate that the application will not be able to fulfill its core purpose. New tests should not feel "brittle" in that small, superficial changes to the application will cause them to fail.
 
-An example of a bad test would be, upon a hypothetical request to change the CLI help text for the command `Foo` to `Bar`, writing a test that runs the CLI with `--help` and checks that the description for `Foo` is equal to `Bar`. This test is low signal, high noise. If there was a type in the CLI help text, the application would still basically function.
+An example of a bad test would be, upon a hypothetical request to change the CLI help text for the command `Foo` to `Bar`, writing a test that runs the CLI with `--help` and checks that the description for `Foo` is equal to `Bar`. This test is low signal, high noise. If there was a typo in the CLI help text, the application would still basically function.
 
 An example of good tests would be, upon a hypothetical request to delete a migration/file, writing tests that make sure the new command exists, runs, deletes the file, and updates the migrations table in the database. These tests are high signal, low noise. If any of these failed, the application would be fundamentally broken and could cause major problems for a user.
 
