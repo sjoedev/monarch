@@ -1,0 +1,14 @@
+[!db] skip
+
+monarch-exit 0 up
+stdout '^20260101000001-fn applied ✅$'
+sql 'select add_one(41)'
+stdout '^42$'
+
+-- db/migrations/20260101000001-fn.sql --
+create function add_one(x int) returns int
+language sql
+immutable
+begin atomic
+  select x + 1;
+end;

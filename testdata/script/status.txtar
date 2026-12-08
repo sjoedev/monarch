@@ -1,0 +1,39 @@
+[!db] skip
+
+# before the table exists: everything pending, nothing created
+monarch-exit 0 status
+stdout '^20260101000001-create-users +pending$'
+stdout '^20260101000002-add-email +pending$'
+stdout '^0 applied, 2 pending$'
+! stdout Problems
+sql 'select coalesce(to_regclass(''monarch_migrations'')::text, ''none'')'
+stdout '^none$'
+
+monarch-exit 1 status --check
+stdout '2 pending'
+
+# apply one, then the format
+monarch-exit 0 up --to 20260101000001
+monarch-exit 0 status
+stdout '^20260101000001-create-users +applied +\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$'
+stdout '^20260101000002-add-email +pending$'
+stdout '^1 applied, 1 pending$'
+! stdout Problems
+
+# columns line up
+stdout '^20260101000001-create-users   applied  '
+stdout '^20260101000002-add-email      pending$'
+
+monarch-exit 0 up
+monarch-exit 0 status
+stdout '^2 applied, 0 pending$'
+
+# a missing folder is an error
+rm db
+monarch-exit 1 status
+stderr 'migrations directory not found'
+
+-- db/migrations/20260101000001-create-users.sql --
+create table users (id serial primary key);
+-- db/migrations/20260101000002-add-email.sql --
+alter table users add column email text;

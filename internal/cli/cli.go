@@ -2,6 +2,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -17,11 +19,15 @@ const (
 	exitOK      = 0
 	exitFailure = 1
 	exitUsage   = 2
+	// exitInterrupted is 128 + SIGINT.
+	exitInterrupted = 130
 )
 
 // Env is everything the CLI reads from and writes to, so tests can replace it.
 type Env struct {
 	Stdout, Stderr io.Writer
+	// Ctx is cancelled on interrupt. nil means context.Background().
+	Ctx context.Context
 	// Dir is the working directory.
 	Dir       string
 	LookupEnv func(string) (string, bool)
@@ -33,6 +39,10 @@ func Run(args []string, env Env) int {
 	err := run(args, env)
 	if err == nil {
 		return exitOK
+	}
+	if env.Ctx != nil && env.Ctx.Err() != nil {
+		fmt.Fprintln(env.Stderr, "error: interrupted")
+		return exitInterrupted
 	}
 	return report(err, env.Stderr)
 }
@@ -71,6 +81,9 @@ func run(args []string, env Env) error {
 
 // report prints a failure and returns the exit code.
 func report(err error, stderr io.Writer) int {
+	if errors.Is(err, errReported) {
+		return exitFailure
+	}
 	if errs.HasCode(err, errs.CodeUsage) {
 		fmt.Fprintf(stderr, "error: %s\n\n%s", err, usageText())
 		return exitUsage
