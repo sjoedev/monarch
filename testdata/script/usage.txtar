@@ -1,0 +1,51 @@
+# Every usage error exits with exactly 2 and prints the usage text on stderr.
+
+monarch-exit 2
+stderr '^error: missing command\.'
+stderr 'Usage: monarch'
+! stdout .
+
+monarch-exit 2 frob
+stderr '^error: unknown command ''frob''\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 ping --foo
+stderr '^error: unknown flag --foo'
+stderr 'Usage: monarch'
+
+monarch-exit 2 ping --dir
+stderr 'Usage: monarch'
+
+monarch-exit 2 ping --dir=
+stderr 'flag --dir needs a non-empty value'
+stderr 'Usage: monarch'
+
+monarch-exit 2 new a b
+stderr 'unexpected argument ''b'' for `new`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 new --seed
+stderr 'flag --seed is only valid with `init`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 init --check
+stderr 'flag --check is only valid with `status`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 db
+stderr 'Usage: monarch'
+
+monarch-exit 2 db frob
+stderr 'Usage: monarch'
+
+monarch-exit 2 new '!!!'
+stderr 'no letters or digits'
+stderr 'Usage: monarch'
+
+monarch-exit 2 ping extra
+stderr 'unexpected argument ''extra'' for `ping`\.'
+stderr 'Usage: monarch'
+
+# Usage errors must not touch the disk.
+! exists db
+! exists monarch.json

@@ -1,0 +1,23 @@
+monarch --help
+stdout '^Monarch: forward-only SQL migrations for Postgres\.'
+stdout 'Usage: monarch <command> \[options\]'
+stdout 'init \[--seed\] \[--with-config\]'
+stdout '--with-config +With init: also create monarch\.json'
+stdout '-v, --version'
+! stderr .
+
+monarch -h
+stdout 'Usage: monarch <command> \[options\]'
+! stderr .
+
+monarch --version
+stdout '^\S+$'
+! stderr .
+
+monarch -v
+stdout '^\S+$'
+! stderr .
+
+# help wins over a missing command
+monarch --help --dir x
+stdout 'Usage: monarch'

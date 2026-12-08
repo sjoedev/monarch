@@ -1,0 +1,51 @@
+monarch-exit 1 ping
+stderr '^error: `ping` is not implemented yet\.$'
+! stdout .
+
+monarch-exit 1 status
+stderr '^error: `status` is not implemented yet\.$'
+
+monarch-exit 1 status --check
+stderr '^error: `status` is not implemented yet\.$'
+
+monarch-exit 1 up
+stderr '^error: `up` is not implemented yet\.$'
+
+monarch-exit 1 up --to 20260101000000
+stderr '^error: `up` is not implemented yet\.$'
+
+monarch-exit 1 db create
+stderr '^error: `db create` is not implemented yet\.$'
+
+monarch-exit 1 db drop --yes
+stderr '^error: `db drop` is not implemented yet\.$'
+
+monarch-exit 1 db seed
+stderr '^error: `db seed` is not implemented yet\.$'
+
+monarch-exit 1 db reset --force --yes
+stderr '^error: `db reset` is not implemented yet\.$'
+
+# the real binary exits non-zero too
+! monarch ping
+stderr 'not implemented yet'
+
+# config is loaded first: a bad monarch.json is reported instead
+cp bad.json monarch.json
+monarch-exit 1 ping
+stderr 'monarch\.json: unknown key "nope"'
+! stderr 'not implemented'
+
+monarch-exit 1 up
+stderr 'monarch\.json: unknown key "nope"'
+! stderr 'not implemented'
+
+monarch-exit 1 db create
+stderr 'monarch\.json: unknown key "nope"'
+! stderr 'not implemented'
+
+monarch-exit 1 status
+stderr 'monarch\.json: unknown key "nope"'
+
+-- bad.json --
+{"nope":true}
