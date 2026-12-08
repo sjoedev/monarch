@@ -1,0 +1,19 @@
+[!db] skip
+
+# no monarch.json: only db/migrations and DATABASE_URL in .env
+env DATABASE_URL=
+cp $WORK/.dotenv.tmpl .env
+! exists monarch.json
+
+monarch-exit 0 ping
+stdout '^Connected to '
+
+monarch-exit 0 up
+stdout '^20260101000001-one applied ✅$'
+stdout '^1 applied\.$'
+
+monarch-exit 0 status
+stdout '^1 applied, 0 pending$'
+
+-- db/migrations/20260101000001-one.sql --
+create table one (id int);

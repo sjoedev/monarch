@@ -1,21 +1,7 @@
-monarch-exit 1 ping
-stderr '^error: `ping` is not implemented yet\.$'
-! stdout .
-
-monarch-exit 1 status
-stderr '^error: `status` is not implemented yet\.$'
-
-monarch-exit 1 status --check
-stderr '^error: `status` is not implemented yet\.$'
-
-monarch-exit 1 up
-stderr '^error: `up` is not implemented yet\.$'
-
-monarch-exit 1 up --to 20260101000000
-stderr '^error: `up` is not implemented yet\.$'
-
+# ping, status and up are real commands now; only `db ...` is still a stub.
 monarch-exit 1 db create
 stderr '^error: `db create` is not implemented yet\.$'
+! stdout .
 
 monarch-exit 1 db drop --yes
 stderr '^error: `db drop` is not implemented yet\.$'
@@ -27,18 +13,30 @@ monarch-exit 1 db reset --force --yes
 stderr '^error: `db reset` is not implemented yet\.$'
 
 # the real binary exits non-zero too
-! monarch ping
+! monarch db create
 stderr 'not implemented yet'
+
+# ping/up/status are not stubs: they do not say "not implemented"
+env DATABASE_URL=
+monarch-exit 1 ping
+stderr 'DATABASE_URL is not set'
+! stderr 'not implemented'
+
+monarch-exit 1 status
+stderr 'migrations directory not found'
+! stderr 'not implemented'
+
+monarch-exit 1 up
+stderr 'migrations directory not found'
+! stderr 'not implemented'
 
 # config is loaded first: a bad monarch.json is reported instead
 cp bad.json monarch.json
 monarch-exit 1 ping
 stderr 'monarch\.json: unknown key "nope"'
-! stderr 'not implemented'
 
 monarch-exit 1 up
 stderr 'monarch\.json: unknown key "nope"'
-! stderr 'not implemented'
 
 monarch-exit 1 db create
 stderr 'monarch\.json: unknown key "nope"'

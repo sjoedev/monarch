@@ -1,0 +1,32 @@
+[!db] skip
+
+monarch-exit 0 up --to 20260101000001
+stdout '^20260101000001-table applied ✅$'
+
+# without the directive: fails cleanly, nothing recorded
+monarch-exit 1 up --to 20260101000002
+stdout '^20260101000002-index-in-tx ERROR ❌$'
+stderr 'cannot run inside a transaction block'
+stderr '0 applied, 1 failed\.'
+sql 'select count(*) from monarch_migrations'
+stdout '^1$'
+sql 'select count(*) from pg_indexes where indexname = ''t_id_idx'''
+stdout '^0$'
+
+# with the directive it runs outside a transaction and is recorded afterwards
+rm db/migrations/20260101000002-index-in-tx.sql
+monarch-exit 0 up
+stdout '^20260101000003-index applied ✅$'
+sql 'select count(*) from pg_indexes where indexname = ''t_id_idx'''
+stdout '^1$'
+sql 'select id from monarch_migrations order by id'
+stdout '^20260101000003$'
+
+-- db/migrations/20260101000001-table.sql --
+create table t (id int);
+-- db/migrations/20260101000002-index-in-tx.sql --
+create index concurrently t_id_idx on t (id);
+-- db/migrations/20260101000003-index.sql --
+-- some note
+-- monarch:no-transaction
+create index concurrently t_id_idx on t (id);

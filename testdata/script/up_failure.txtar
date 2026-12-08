@@ -1,0 +1,49 @@
+[!db] skip
+
+monarch-exit 1 up
+stdout '^20260101000001-ok applied ✅$'
+stdout '^20260101000002-bad ERROR ❌$'
+! stdout '20260101000003'
+stderr 'column "nope" does not exist \[42703\]'
+stderr 'at db/migrations/20260101000002-bad\.sql:4:14$'
+stderr 'select ''é😀'', nope;'
+# caret under "nope": separator space plus 13 characters before it
+stderr '\| {14}\^$'
+stderr '1 applied, 1 failed\. Later migrations were not attempted\.'
+
+# earlier migration stays, failing one leaves nothing behind, later not attempted
+sql 'select id from monarch_migrations order by id'
+stdout '^20260101000001$'
+! stdout '^20260101000002$'
+! stdout '^20260101000003$'
+sql 'select coalesce(to_regclass(''half_done'')::text, ''none'')'
+stdout '^none$'
+sql 'select coalesce(to_regclass(''never'')::text, ''none'')'
+stdout '^none$'
+
+# the last migration failing has no "later" note
+rm db/migrations/20260101000003-never.sql
+monarch-exit 1 up
+stdout '^20260101000002-bad ERROR ❌$'
+stderr '0 applied, 1 failed\.'
+! stderr 'Later migrations'
+
+# tabs are kept so the caret lines up; detail and hint are shown
+rm db/migrations/20260101000002-bad.sql
+cp tabs.sql db/migrations/20260101000004-tabs.sql
+monarch-exit 1 up
+stderr '20260101000004-tabs\.sql:1:3'
+stderr '1 \| \t\tbadword'
+stderr '\| \t\t\^'
+
+-- db/migrations/20260101000001-ok.sql --
+create table ok (id int);
+-- db/migrations/20260101000002-bad.sql --
+-- café 😀 ünïcode
+create table half_done (id int);
+select 1;
+select 'é😀', nope;
+-- db/migrations/20260101000003-never.sql --
+create table never (id int);
+-- tabs.sql --
+		badword;

@@ -1,0 +1,35 @@
+[!db] skip
+
+# schema-qualified table: the schema is created
+monarch-exit 0 up --table app.migs
+stdout '^2 applied\.$'
+sql 'select count(*) from app.migs'
+stdout '^2$'
+sql 'select coalesce(to_regclass(''public.monarch_migrations'')::text, ''none'')'
+stdout '^none$'
+monarch-exit 0 up --table app.migs
+stdout 'Nothing to apply'
+monarch-exit 0 status --table app.migs
+stdout '^2 applied, 0 pending$'
+
+# a migration that sets search_path does not break bookkeeping (qualified)
+sql 'drop schema app cascade; drop schema other cascade'
+
+# unqualified: pinned to the schema at the start
+monarch-exit 0 up
+stdout '^2 applied\.$'
+sql 'select count(*) from public.monarch_migrations'
+stdout '^2$'
+monarch-exit 0 up
+stdout 'Nothing to apply'
+monarch-exit 0 status
+stdout '^2 applied, 0 pending$'
+sql 'select count(*) from other.t2'
+stdout '^0$'
+
+-- db/migrations/20260101000001-sp.sql --
+create schema other;
+set search_path to other;
+create table t1 (id int);
+-- db/migrations/20260101000002-after.sql --
+create table t2 (id int);

@@ -1,0 +1,51 @@
+[!db] skip
+
+monarch-exit 0 up
+cp db/migrations/20260101000001-first.sql first.orig
+
+# a CRLF-only change is not a problem
+exec sed -i 's/$/\r/' db/migrations/20260101000001-first.sql
+monarch-exit 0 status
+! stdout Problems
+stdout '^2 applied, 0 pending$'
+monarch-exit 0 up
+stdout '^Nothing to apply'
+
+# an edit is reported as changed
+cp first.orig db/migrations/20260101000001-first.sql
+exec sh -c 'echo "-- edited" >> db/migrations/20260101000001-first.sql'
+cp new.sql db/migrations/20260101000003-new.sql
+monarch-exit 1 status
+stdout '^Problems:$'
+stdout '^  changed +20260101000001-first \(applied \d{4}-\d\d-\d\d, file edited since\)$'
+stdout '^2 applied, 1 pending$'
+monarch-exit 1 status --check
+
+# up refuses and runs nothing
+monarch-exit 1 up
+stderr 'Changed migration: 20260101000001-first was edited after it was applied'
+stderr 'Applied migrations are immutable'
+! stdout 'applied ✅'
+sql 'select coalesce(to_regclass(''fresh'')::text, ''none'')'
+stdout '^none$'
+sql 'select count(*) from monarch_migrations'
+stdout '^2$'
+
+# restore, then delete an applied file: missing
+cp first.orig db/migrations/20260101000001-first.sql
+rm db/migrations/20260101000002-second.sql
+monarch-exit 1 status
+stdout '^  missing +20260101000002-second \(applied \d{4}-\d\d-\d\d, file not found\)$'
+monarch-exit 1 up
+stderr 'Missing migration: 20260101000002-second is recorded as applied'
+stderr 'Applied migrations cannot be deleted: restore the file\.'
+sql 'select coalesce(to_regclass(''fresh'')::text, ''none'')'
+stdout '^none$'
+
+-- db/migrations/20260101000001-first.sql --
+create table first (id int);
+select 1;
+-- db/migrations/20260101000002-second.sql --
+create table second (id int);
+-- new.sql --
+create table fresh (id int);

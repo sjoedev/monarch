@@ -1,0 +1,76 @@
+[!db] skip
+
+# apply 1, 3, 4 and 5 (file 2 does not exist yet)
+rm db/migrations/20260101000002-late.sql
+monarch-exit 0 up
+cp late.sql db/migrations/20260101000002-late.sql
+
+# 1 changed, 4 missing, 2 out of order
+exec sh -c 'echo "-- edited" >> db/migrations/20260101000001-one.sql'
+rm db/migrations/20260101000004-four.sql
+
+monarch-exit 1 status
+stdout '^Problems:$'
+stdout '^  missing +20260101000004-four '
+stdout '^  changed +20260101000001-one '
+stdout '^  out of order +20260101000002-late \(older than latest applied 20260101000005\)$'
+
+monarch-exit 1 up
+stderr 'Missing migration: 20260101000004-four'
+stderr 'Changed migration: 20260101000001-one'
+stderr '20260101000002-late'
+stderr 'is older than the latest applied migration'
+stderr '`monarch new late`'
+stderr '`monarch db reset`'
+! stdout 'applied ✅'
+sql 'select coalesce(to_regclass(''late'')::text, ''none'')'
+stdout '^none$'
+
+# only out of order
+cp one.orig db/migrations/20260101000001-one.sql
+cp four.sql db/migrations/20260101000004-four.sql
+monarch-exit 1 up
+stderr '`monarch new late`'
+! stderr 'Changed migration'
+! stderr 'Missing migration'
+
+# file errors are reported before connecting
+env DATABASE_URL=$TEST_UNREACHABLE_URL
+cp one.orig db/migrations/BadName.sql
+monarch-exit 1 up
+stderr 'bad migration filename: BadName\.sql'
+! stderr 'could not connect'
+monarch-exit 1 up --to 20260101000001
+stderr 'bad migration filename'
+! stderr 'could not connect'
+rm db/migrations/BadName.sql
+
+# so are usage errors, and a missing folder
+monarch-exit 2 up --to nope
+! stderr 'could not connect'
+monarch-exit 2 up --to 20990101000000
+! stderr 'could not connect'
+rm db
+monarch-exit 1 up
+stderr 'migrations directory not found'
+! stderr 'could not connect'
+monarch-exit 1 status
+stderr 'migrations directory not found'
+! stderr 'could not connect'
+
+-- one.orig --
+create table one (id int);
+-- db/migrations/20260101000001-one.sql --
+create table one (id int);
+-- db/migrations/20260101000002-late.sql --
+create table late (id int);
+-- db/migrations/20260101000003-three.sql --
+create table three (id int);
+-- db/migrations/20260101000004-four.sql --
+create table four (id int);
+-- four.sql --
+create table four (id int);
+-- db/migrations/20260101000005-five.sql --
+create table five (id int);
+-- late.sql --
+create table late (id int);
