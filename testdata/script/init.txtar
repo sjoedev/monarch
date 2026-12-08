@@ -1,0 +1,49 @@
+monarch init
+stdout '^Created db/migrations/$'
+! stdout 'seed'
+! stdout 'monarch\.json'
+exists db/migrations
+! exists db/seed.sql
+! exists monarch.json
+
+# second run skips
+monarch init
+stdout '^db/migrations/ already exists, skipping\.$'
+! stdout Created
+
+# --seed
+monarch init --seed
+stdout '^db/migrations/ already exists, skipping\.$'
+stdout '^Created db/seed\.sql$'
+exists db/seed.sql
+! exists monarch.json
+
+# existing seed is untouched
+cp seed-content.sql db/seed.sql
+monarch init --seed
+stdout '^db/seed\.sql already exists, skipping\.$'
+grep '^select 1;$' db/seed.sql
+
+# --with-config
+monarch init --with-config
+stdout '^Created monarch\.json$'
+cmp monarch.json want-config.json
+
+monarch init --with-config
+stdout '^monarch\.json already exists, skipping\.$'
+cmp monarch.json want-config.json
+
+# the created config is accepted by later commands
+monarch init
+
+# --dir
+monarch init --dir custom --seed
+stdout '^Created custom/migrations/$'
+stdout '^Created custom/seed\.sql$'
+exists custom/migrations
+exists custom/seed.sql
+
+-- want-config.json --
+{}
+-- seed-content.sql --
+select 1;

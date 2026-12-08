@@ -1,0 +1,49 @@
+monarch new 'Add Users'
+stdout '^Created db/migrations/\d{14}-add-users\.sql$'
+
+# unnamed
+monarch new
+stdout '^Created db/migrations/\d{14}\.sql$'
+
+# explicitly empty name is unnamed
+monarch new ''
+stdout '^Created db/migrations/\d{14}\.sql$'
+
+# no letters or digits is a usage error
+monarch-exit 2 new '!!!'
+stderr 'Usage: monarch'
+stderr 'no letters or digits'
+
+# --dir
+monarch new --dir other thing
+stdout '^Created other/migrations/\d{14}-thing\.sql$'
+
+# flags may follow the positional
+monarch new thing2 --dir other
+stdout '^Created other/migrations/\d{14}-thing2\.sql$'
+
+# monarch.json dir
+cp config-dir.json monarch.json
+monarch new from-config
+stdout '^Created from-config/migrations/\d{14}-from-config\.sql$'
+exists from-config/migrations
+
+# --config in a subfolder: dir is relative to that file
+mkdir sub
+cp config-x.json sub/m.json
+rm monarch.json
+monarch new --config sub/m.json viasub
+stdout '^Created sub/x/migrations/\d{14}-viasub\.sql$'
+exists sub/x/migrations
+
+# flag beats config
+monarch new --config sub/m.json --dir flagdir z
+stdout '^Created flagdir/migrations/\d{14}-z\.sql$'
+
+# does not need a connection string
+! exists .env
+
+-- config-dir.json --
+{"dir":"from-config"}
+-- config-x.json --
+{"dir":"x"}

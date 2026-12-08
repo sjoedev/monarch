@@ -1,0 +1,53 @@
+# unknown key
+cp unknown.json monarch.json
+monarch-exit 1 new foo
+stderr '^error: monarch\.json: unknown key "foo"'
+! stderr 'Usage: monarch'
+! exists db
+
+# wrong type
+cp wrongtype.json monarch.json
+monarch-exit 1 new foo
+stderr '^error: monarch\.json: "dir" must be a non-empty string'
+
+cp hosts.json monarch.json
+monarch-exit 1 new foo
+stderr '^error: monarch\.json: "allowedHosts" must be an array of strings'
+
+# bad table
+cp badtable.json monarch.json
+monarch-exit 1 new foo
+stderr '^error: monarch\.json: invalid table name "1x"'
+
+# invalid JSON
+cp invalid.json monarch.json
+monarch-exit 1 new foo
+stderr '^error: monarch\.json is not valid JSON'
+
+# bad --table flag
+rm monarch.json
+monarch-exit 1 new foo --table 1x
+stderr '^error: --table: invalid table name'
+
+# --config pointing at a missing file
+monarch-exit 1 new foo --config missing.json
+stderr '^error: config file not found: missing\.json'
+
+# a bad config in a subfolder names that file
+mkdir sub
+cp unknown.json sub/bad.json
+monarch-exit 1 new foo --config sub/bad.json
+stderr '^error: sub/bad\.json: unknown key "foo"'
+
+! exists db
+
+-- unknown.json --
+{"foo":1}
+-- wrongtype.json --
+{"dir":5}
+-- hosts.json --
+{"allowedHosts":"localhost"}
+-- badtable.json --
+{"table":"1x"}
+-- invalid.json --
+{
