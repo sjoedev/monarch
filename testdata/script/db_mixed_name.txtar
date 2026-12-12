@@ -1,0 +1,29 @@
+[!db] skip
+
+# a database name with upper case and a double quote
+env BASE=postgres://$TEST_DB_USER:$TEST_DB_PASSWORD@$TEST_DB_HOST:$TEST_DB_PORT
+env DATABASE_URL=$BASE/${TEST_DB_NAME}_Mixed%22Q
+env TEST_DB_URL=$BASE/postgres
+
+monarch-exit 0 db create
+stdout '^Created .*_Mixed"Q$'
+sql 'select count(*) from pg_database where starts_with(datname, '''$TEST_DB_NAME'_Mixed'')'
+stdout '^1$'
+monarch-exit 1 db create
+stderr 'already exists'
+
+monarch-exit 0 db reset --yes
+stdout '^Dropped .*_Mixed"Q$'
+stdout '^Created .*_Mixed"Q$'
+stdout '^20260101000001-t applied ✅$'
+stdout '^No seed file, skipping\.$'
+sql 'select count(*) from pg_database where starts_with(datname, '''$TEST_DB_NAME'_Mixed'')'
+stdout '^1$'
+
+monarch-exit 0 db drop --yes
+stdout '^Dropped .*_Mixed"Q$'
+sql 'select count(*) from pg_database where starts_with(datname, '''$TEST_DB_NAME'_Mixed'')'
+stdout '^0$'
+
+-- db/migrations/20260101000001-t.sql --
+create table t (id int);

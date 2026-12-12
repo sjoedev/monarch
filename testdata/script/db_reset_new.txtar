@@ -1,0 +1,27 @@
+[!db] skip
+
+# reset creates the database when it does not exist yet; no "Dropped" line
+env BASE=postgres://$TEST_DB_USER:$TEST_DB_PASSWORD@$TEST_DB_HOST:$TEST_DB_PORT
+env DATABASE_URL=$BASE/${TEST_DB_NAME}_new
+env TEST_DB_URL=$DATABASE_URL
+
+monarch-exit 0 db reset --yes
+! stdout 'Dropped'
+stdout '^Created .*_new$'
+stdout '^20260101000001-t applied ✅$'
+stdout '^Seeded from db/seed\.sql ✅$'
+! stderr .
+sql 'select v from t'
+stdout '^one$'
+
+# running it again drops first
+monarch-exit 0 db reset --yes
+stdout '^Dropped .*_new$'
+stdout '^Created .*_new$'
+sql 'select count(*) from t'
+stdout '^1$'
+
+-- db/migrations/20260101000001-t.sql --
+create table t (v text);
+-- db/seed.sql --
+insert into t values ('one');

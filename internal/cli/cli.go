@@ -26,6 +26,10 @@ const (
 // Env is everything the CLI reads from and writes to, so tests can replace it.
 type Env struct {
 	Stdout, Stderr io.Writer
+	// Stdin is read for confirmations. nil means empty input.
+	Stdin io.Reader
+	// StdinIsTerminal tells whether Stdin is an interactive terminal.
+	StdinIsTerminal bool
 	// Ctx is cancelled on interrupt. nil means context.Background().
 	Ctx context.Context
 	// Dir is the working directory.
@@ -82,6 +86,15 @@ func run(args []string, env Env) error {
 // report prints a failure and returns the exit code.
 func report(err error, stderr io.Writer) int {
 	if errors.Is(err, errReported) {
+		return exitFailure
+	}
+	if errs.HasCode(err, errs.CodeAborted) {
+		fmt.Fprintln(stderr, err)
+		return exitFailure
+	}
+	if errs.HasCode(err, errs.CodeSeedFailed) {
+		// Formatted like a failed migration: the source excerpt is not prefixed line by line.
+		fmt.Fprintf(stderr, "error: %s\n", err)
 		return exitFailure
 	}
 	if errs.HasCode(err, errs.CodeUsage) {

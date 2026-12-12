@@ -8,7 +8,6 @@ import (
 
 	"github.com/sjoedev/monarch/internal/app"
 	"github.com/sjoedev/monarch/internal/config"
-	"github.com/sjoedev/monarch/internal/errs"
 	"github.com/sjoedev/monarch/internal/migration"
 )
 
@@ -64,11 +63,7 @@ func (inv *invocation) execute(cfg *config.Config, env Env) error {
 	case "up":
 		return inv.runUp(cfg, env)
 	}
-	return notImplemented("db " + inv.args[0])
-}
-
-func notImplemented(command string) error {
-	return errs.New(errs.CodeNotImplemented, "`%s` is not implemented yet.", command)
+	return inv.runDB(cfg, env)
 }
 
 func (inv *invocation) runInit(cfg *config.Config, env Env) error {

@@ -1,0 +1,43 @@
+[!db] skip
+
+# data that must survive a reset that is refused before it drops anything
+sql 'create table keep (v text); insert into keep values (''still here'')'
+
+# invalid migration filename: nothing is dropped
+cp bad-name.sql db/migrations/not-a-migration.sql
+monarch-exit 1 db reset --yes
+stderr 'bad migration filename: not-a-migration\.sql'
+! stdout 'Dropped'
+! stdout 'Created'
+sql 'select v from keep'
+stdout '^still here$'
+rm db/migrations/not-a-migration.sql
+
+# a failing migration is reported like `up`
+cp bad-migration.sql db/migrations/20260101000002-bad.sql
+monarch-exit 1 db reset --yes
+stdout '^Dropped '
+stdout '^Created '
+stdout '^20260101000001-ok applied ✅$'
+stdout '^20260101000002-bad ERROR ❌$'
+stderr 'column "nope" does not exist \[42703\]'
+stderr 'at db/migrations/20260101000002-bad\.sql:2:8$'
+stderr '1 applied, 1 failed\.'
+! stdout 'Seeded'
+
+# the seed is not run, the first migration stays
+sql 'select id from monarch_migrations order by id'
+stdout '^20260101000001$'
+! stdout '^20260101000002$'
+sql 'select count(*) from ok'
+stdout '^0$'
+
+-- db/migrations/20260101000001-ok.sql --
+create table ok (id int);
+-- db/seed.sql --
+insert into ok values (1);
+-- bad-name.sql --
+select 1;
+-- bad-migration.sql --
+select 1;
+select nope;

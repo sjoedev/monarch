@@ -8,6 +8,8 @@ import (
 	"os/signal"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/sjoedev/monarch/internal/cli"
 )
 
@@ -24,11 +26,13 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return cli.Run(os.Args[1:], cli.Env{
-		Stdout:    os.Stdout,
-		Stderr:    os.Stderr,
-		Ctx:       ctx,
-		Dir:       dir,
-		LookupEnv: os.LookupEnv,
-		Now:       time.Now,
+		Stdout:          os.Stdout,
+		Stderr:          os.Stderr,
+		Stdin:           os.Stdin,
+		StdinIsTerminal: term.IsTerminal(int(os.Stdin.Fd())),
+		Ctx:             ctx,
+		Dir:             dir,
+		LookupEnv:       os.LookupEnv,
+		Now:             time.Now,
 	})
 }

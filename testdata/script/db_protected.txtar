@@ -1,0 +1,21 @@
+[!db] skip
+
+# system databases are never dropped or reset, not even with --force --yes
+env BASE=postgres://$TEST_DB_USER:$TEST_DB_PASSWORD@$TEST_DB_HOST:$TEST_DB_PORT
+
+env DATABASE_URL=$BASE/postgres
+monarch-exit 1 db drop --force --yes
+stderr 'system database'
+monarch-exit 1 db reset --force --yes
+stderr 'system database'
+
+env DATABASE_URL=$BASE/template1
+monarch-exit 1 db drop --force --yes
+stderr 'system database'
+monarch-exit 1 db reset --force --yes
+stderr 'system database'
+! stdout .
+
+env DATABASE_URL=$BASE/template0
+monarch-exit 1 db drop --force --yes
+stderr 'system database'

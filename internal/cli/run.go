@@ -106,6 +106,24 @@ func (inv *invocation) runUp(cfg *config.Config, env Env) error {
 	}
 	defer conn.Close(context.Background())
 
+	res, err := applyUp(ctx, conn, cfg, files, to, env)
+	if err != nil {
+		return err
+	}
+	switch {
+	case res.AlreadyApplied != "":
+		fmt.Fprintf(env.Stdout, "%s is already applied. Nothing to do.\n", res.AlreadyApplied)
+	case res.Applied == 0:
+		fmt.Fprintln(env.Stdout, "Nothing to apply. Database is up to date.")
+	default:
+		fmt.Fprintf(env.Stdout, "%d applied.\n", res.Applied)
+	}
+	return nil
+}
+
+// applyUp runs migrate.Up and prints each applied migration. A failed migration
+// is reported on stdout and stderr and returned as errReported.
+func applyUp(ctx context.Context, conn *db.Conn, cfg *config.Config, files []migration.File, to string, env Env) (migrate.Result, error) {
 	res, err := migrate.Up(ctx, conn, cfg.Table, files, migrate.Options{
 		To:          to,
 		LockTimeout: cfg.LockTimeout,
@@ -121,20 +139,9 @@ func (inv *invocation) runUp(cfg *config.Config, env Env) error {
 			fmt.Fprint(env.Stderr, " Later migrations were not attempted.")
 		}
 		fmt.Fprintln(env.Stderr)
-		return errReported
+		return res, errReported
 	}
-	if err != nil {
-		return err
-	}
-	switch {
-	case res.AlreadyApplied != "":
-		fmt.Fprintf(env.Stdout, "%s is already applied. Nothing to do.\n", res.AlreadyApplied)
-	case res.Applied == 0:
-		fmt.Fprintln(env.Stdout, "Nothing to apply. Database is up to date.")
-	default:
-		fmt.Fprintf(env.Stdout, "%d applied.\n", res.Applied)
-	}
-	return nil
+	return res, err
 }
 
 func hasID(files []migration.File, id string) bool {
