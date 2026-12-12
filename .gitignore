@@ -3,3 +3,4 @@ node_modules/
 *.log
 /monarch
 npm/platforms/*/bin/
+/dist/

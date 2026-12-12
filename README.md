@@ -4,9 +4,14 @@ Monarch is a forward-only SQL migration tool for Postgres. Migrations are plain 
 their name. Monarch applies them in order, records each one in a table and refuses to run when the history no longer
 matches the files. There are no down migrations: to undo a change, write a new migration.
 
-It is a single binary written in Go. For Node.js projects it is installed from npm.
+It is a single binary written in Go. Install it from npm (for Node.js projects) or download it from the GitHub
+releases.
 
 ## Install
+
+There are two ways to install Monarch.
+
+### npm
 
 Add it as a dev dependency:
 
@@ -21,7 +26,78 @@ npm installs as an optional dependency. Supported platforms are Linux, macOS and
 If `monarch` says the platform package is missing, the optional dependencies were probably skipped
 (`--omit=optional` or `--no-optional`). Reinstall without that flag.
 
-Other ways to install Monarch will come later.
+### Download a binary
+
+Every release on GitHub has one archive per platform. Each file is available at
+`https://github.com/sjoedev/monarch/releases/latest/download/<file>`.
+
+| OS      | Arch  | File                           |
+| ------- | ----- | ------------------------------ |
+| Linux   | x64   | `monarch-linux-amd64.tar.gz`   |
+| Linux   | arm64 | `monarch-linux-arm64.tar.gz`   |
+| macOS   | x64   | `monarch-darwin-amd64.tar.gz`  |
+| macOS   | arm64 | `monarch-darwin-arm64.tar.gz`  |
+| Windows | x64   | `monarch-windows-amd64.zip`    |
+| Windows | arm64 | `monarch-windows-arm64.zip`    |
+
+On macOS and Linux, download and unpack it in one step. Swap in the file name for your platform:
+
+```sh
+curl -L https://github.com/sjoedev/monarch/releases/latest/download/monarch-linux-amd64.tar.gz | tar xz monarch
+```
+
+On Windows, use PowerShell:
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/sjoedev/monarch/releases/latest/download/monarch-windows-amd64.zip -OutFile monarch.zip
+Expand-Archive monarch.zip -DestinationPath .
+```
+
+Each archive also holds `README.md` and `LICENSE`. Run `monarch --version` to check it. It prints the release version.
+
+#### Verify the download
+
+`checksums.txt` lists the SHA-256 checksum of every archive. To check one, save the archive to a file (the one-step
+command above does not) and download `checksums.txt` next to it:
+
+```sh
+curl -LO https://github.com/sjoedev/monarch/releases/latest/download/monarch-linux-amd64.tar.gz
+curl -LO https://github.com/sjoedev/monarch/releases/latest/download/checksums.txt
+```
+
+Then run one of these in the same folder. Each prints `OK` for the archive.
+
+```sh
+sha256sum --check --ignore-missing checksums.txt          # Linux
+shasum -a 256 --check --ignore-missing checksums.txt      # macOS
+```
+
+On Windows, print the hash and compare it with the matching line in `checksums.txt`:
+
+```powershell
+Get-FileHash monarch-windows-amd64.zip -Algorithm SHA256
+```
+
+#### Put it on your PATH
+
+On macOS and Linux, move the binary to a folder on your `PATH`:
+
+```sh
+sudo mv monarch /usr/local/bin/
+# or, without sudo (make sure ~/.local/bin is on your PATH):
+mkdir -p ~/.local/bin && mv monarch ~/.local/bin/
+```
+
+On Windows, move `monarch.exe` to a folder that is on your `PATH`, or add its folder to `PATH` in the environment
+variables settings.
+
+#### The binaries are not signed
+
+macOS quarantines files downloaded with a browser and may refuse to run them. Remove the flag with
+`xattr -d com.apple.quarantine monarch`. Files downloaded with `curl` are not quarantined.
+
+On Windows, a file downloaded with a browser may be blocked. Run `Unblock-File .\monarch.exe`, or confirm the
+SmartScreen prompt.
 
 ## Quick start
 
