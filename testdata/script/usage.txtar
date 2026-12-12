@@ -46,6 +46,34 @@ monarch-exit 2 ping extra
 stderr 'unexpected argument ''extra'' for `ping`\.'
 stderr 'Usage: monarch'
 
+monarch-exit 2 up --to
+stderr 'error: flag --to needs a value'
+stderr 'Usage: monarch'
+
+monarch-exit 2 up extra
+stderr 'unexpected argument ''extra'' for `up`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 status --to 1
+stderr 'flag --to is only valid with `up`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 up --check
+stderr 'flag --check is only valid with `status`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 db drop extra
+stderr 'unexpected argument ''extra'' for `db drop`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 init extra
+stderr 'unexpected argument ''extra'' for `init`\.'
+stderr 'Usage: monarch'
+
+monarch-exit 2 ping --url postgres://x
+stderr 'error: unknown flag --url'
+stderr 'Usage: monarch'
+
 # Usage errors must not touch the disk.
 ! exists db
 ! exists monarch.json

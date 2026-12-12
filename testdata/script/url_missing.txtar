@@ -1,0 +1,23 @@
+# A missing or malformed connection URL is reported without leaking secrets.
+env DATABASE_URL=
+
+monarch-exit 1 ping
+stderr '^error: DATABASE_URL is not set \(checked the environment and \.env\)\.$'
+
+monarch-exit 1 db create
+stderr '^error: DATABASE_URL is not set \(checked the environment and \.env\)\.$'
+
+monarch-exit 1 db seed
+stderr '^error: DATABASE_URL is not set \(checked the environment and \.env\)\.$'
+
+monarch-exit 1 ping --env-file config/.env.local
+stderr '\(checked the environment and config/\.env\.local\)'
+
+env DATABASE_URL=postgres://x/y
+monarch-exit 1 ping --url-env APP_URL
+stderr '^error: APP_URL is not set \(checked the environment and \.env\)\.$'
+
+env DATABASE_URL='not a url, pw=s3cr3t-pw'
+monarch-exit 1 ping
+! stderr s3cr3t-pw
+stderr 'is not a valid connection string'

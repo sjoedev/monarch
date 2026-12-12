@@ -1,0 +1,21 @@
+{
+  "name": "@sjoedev/monarch-darwin-arm64",
+  "version": "0.0.0",
+  "description": "The macOS arm64 binary for @sjoedev/monarch.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sjoedev/monarch.git",
+    "directory": "npm/platforms/darwin-arm64"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "preferUnplugged": true
+}

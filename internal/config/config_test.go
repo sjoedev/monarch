@@ -125,7 +125,10 @@ func TestLoadErrors(t *testing.T) {
 		{"bad table", `{"table":"1x"}`, config.Options{}, []string{"monarch.json", `invalid table name "1x"`}},
 		{"invalid json", `{`, config.Options{}, []string{"monarch.json", "is not valid JSON"}},
 		{"trailing data", `{} {}`, config.Options{}, []string{"monarch.json", "is not valid JSON"}},
-		{"not an object", `[]`, config.Options{}, []string{"monarch.json"}},
+		{"not an object", `[]`, config.Options{}, []string{"monarch.json", "expected a JSON object"}},
+		{"null", `null`, config.Options{}, []string{"monarch.json", "expected a JSON object"}},
+		{"url key", `{"url":"postgres://x"}`, config.Options{}, []string{"monarch.json", `unknown key "url"`}},
+		{"lockTimeout type", `{"lockTimeout":5}`, config.Options{}, []string{"monarch.json", `"lockTimeout" must be a non-empty string`}},
 		{"bad table flag", "", config.Options{Flags: config.Settings{Table: "a-b"}}, []string{"--table", "invalid table name"}},
 	}
 	for _, tt := range tests {
