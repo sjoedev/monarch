@@ -1,0 +1,22 @@
+[!db] skip
+
+# two concurrent runs: each migration applied exactly once, one of them waits
+exec monarch up &
+exec monarch up &
+wait
+stdout '^Waiting for another Monarch process to finish\.\.\.$'
+stdout '^20260101000001-slow applied ✅$'
+
+sql 'select count(*) from monarch_migrations'
+stdout '^3$'
+sql 'select count(*) from t'
+stdout '^1$'
+
+-- db/migrations/20260101000001-slow.sql --
+select pg_sleep(2);
+create table t (id int);
+insert into t values (1);
+-- db/migrations/20260101000002-b.sql --
+create table b (id int);
+-- db/migrations/20260101000003-c.sql --
+create table c (id int);

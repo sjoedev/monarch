@@ -1,0 +1,43 @@
+[!db] skip
+
+monarch-exit 0 up --to 20260101000002
+stdout '^20260101000001-a applied ✅$'
+stdout '^20260101000002-b applied ✅$'
+! stdout '20260101000003'
+stdout '^2 applied\.$'
+
+monarch-exit 1 status --check
+stdout '^2 applied, 1 pending$'
+
+# already applied
+monarch-exit 0 up --to 20260101000001
+stdout '^20260101000001-a is already applied\. Nothing to do\.$'
+! stdout 'applied ✅'
+sql 'select count(*) from monarch_migrations'
+stdout '^2$'
+
+# bad values are usage errors
+monarch-exit 2 up --to 20990101000000
+stderr 'no migration file with ID 20990101000000 in '
+monarch-exit 2 up --to abc
+stderr '--to takes a 14-digit migration ID, not "abc"\.'
+monarch-exit 2 up --to 2026010100000
+stderr '--to takes a 14-digit migration ID'
+monarch-exit 2 up --to 202601010000001
+stderr '--to takes a 14-digit migration ID'
+sql 'select count(*) from monarch_migrations'
+stdout '^2$'
+
+# a full up, then --check passes
+monarch-exit 0 up
+stdout '^20260101000003-c applied ✅$'
+stdout '^1 applied\.$'
+monarch-exit 0 status --check
+stdout '^3 applied, 0 pending$'
+
+-- db/migrations/20260101000001-a.sql --
+create table a (id int);
+-- db/migrations/20260101000002-b.sql --
+create table b (id int);
+-- db/migrations/20260101000003-c.sql --
+create table c (id int);

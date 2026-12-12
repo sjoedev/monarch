@@ -1,0 +1,47 @@
+[!db] skip
+
+monarch-exit 0 ping
+stdout '^Connected to '$TEST_DB_USER'@\S+:'$TEST_DB_PORT'/'$TEST_DB_NAME' \(PostgreSQL \d+(\.\d+)?\) ✅$'
+! stderr .
+
+# the real binary works too
+monarch ping
+stdout 'Connected to'
+
+# key=value connection strings work
+env DATABASE_URL=$TEST_DB_KV
+monarch-exit 0 ping
+stdout '^Connected to '$TEST_DB_USER'@\S+:'$TEST_DB_PORT'/'$TEST_DB_NAME' '
+
+# wrong password: exit 1, the password never appears
+env DATABASE_URL=$TEST_BAD_URL
+monarch-exit 1 ping
+stderr '^error: could not connect to '$TEST_DB_USER'@\S+:'$TEST_DB_PORT'/'$TEST_DB_NAME
+! stderr $TEST_BAD_PASSWORD
+! stdout $TEST_BAD_PASSWORD
+
+# unreachable server: the redacted target is shown
+env DATABASE_URL=$TEST_UNREACHABLE_URL
+monarch-exit 1 ping
+stderr 'could not connect to '$TEST_DB_USER'@127\.0\.0\.1:1/'$TEST_DB_NAME
+
+# malformed connection string: reported without echoing it
+env DATABASE_URL=postgres://someone:s3cretpw@host:notaport/dbname
+monarch-exit 1 ping
+stderr '^error: '
+! stderr s3cretpw
+! stderr notaport
+! stdout s3cretpw
+
+# unset: names the variable and where it looked
+env DATABASE_URL=
+monarch-exit 1 ping
+stderr 'DATABASE_URL is not set \(checked the environment and \.env\)\.'
+
+# a different variable name
+env OTHER_URL=$TEST_BAD_URL
+monarch-exit 1 ping --url-env OTHER_URL
+stderr 'could not connect to'
+! stderr $TEST_BAD_PASSWORD
+monarch-exit 1 ping --url-env NOPE_URL
+stderr 'NOPE_URL is not set'

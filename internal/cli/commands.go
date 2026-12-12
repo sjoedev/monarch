@@ -57,10 +57,14 @@ func (inv *invocation) execute(cfg *config.Config, env Env) error {
 		return inv.runInit(cfg, env)
 	case "new":
 		return inv.runNew(cfg, env)
-	case "db":
-		return notImplemented("db " + inv.args[0])
+	case "ping":
+		return inv.runPing(cfg, env)
+	case "status":
+		return inv.runStatus(cfg, env)
+	case "up":
+		return inv.runUp(cfg, env)
 	}
-	return notImplemented(inv.command)
+	return notImplemented("db " + inv.args[0])
 }
 
 func notImplemented(command string) error {

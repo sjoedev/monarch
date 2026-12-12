@@ -18,6 +18,12 @@ const (
 	CodeInvalidEncoding     Code = "INVALID_ENCODING"
 	CodeMigrationDirMissing Code = "MIGRATION_DIR_MISSING"
 	CodeNotImplemented      Code = "NOT_IMPLEMENTED"
+	CodeURLMissing          Code = "URL_MISSING"
+	CodeURLInvalid          Code = "URL_INVALID"
+	CodeConnectionFailed    Code = "CONNECTION_FAILED"
+	CodeDrift               Code = "DRIFT"
+	CodeOutOfOrder          Code = "OUT_OF_ORDER"
+	CodeMigrationFailed     Code = "MIGRATION_FAILED"
 )
 
 // Error is an expected failure with a code.

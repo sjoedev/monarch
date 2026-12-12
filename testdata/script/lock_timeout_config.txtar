@@ -1,0 +1,24 @@
+[!db] skip
+
+# an invalid lockTimeout is a config error and nothing runs
+cp bad.json monarch.json
+monarch-exit 1 up
+stderr 'invalid lockTimeout "bogus"'
+sql 'select coalesce(to_regclass(''t'')::text, ''none'')'
+stdout '^none$'
+
+# flag overrides the file; a valid value works
+monarch-exit 0 up --lock-timeout 5s
+stdout '^20260101000001-t applied ✅$'
+
+rm monarch.json
+cp good.json monarch.json
+monarch-exit 0 up
+stdout 'Nothing to apply'
+
+-- db/migrations/20260101000001-t.sql --
+create table t (id int);
+-- bad.json --
+{"lockTimeout":"bogus"}
+-- good.json --
+{"lockTimeout":"2s"}
