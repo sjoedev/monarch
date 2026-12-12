@@ -85,7 +85,7 @@ jobs:
             --model opus
             --max-turns 60
             --append-system-prompt "For any request to fix or build something, follow the issue-to-pr skill."
-            --allowedTools "Agent,Skill,Bash(go build:*),Bash(go test:*),Bash(go vet:*),Bash(go mod tidy:*),Bash(go get:*),Bash(gofmt:*),Bash(node --test:*),Bash(goreleaser check:*),Bash(goreleaser release --snapshot:*),Bash(gh pr create:*)"
+            --allowedTools "Agent,Skill,Bash(go build:*),Bash(go test:*),Bash(go vet:*),Bash(go mod tidy:*),Bash(go get:*),Bash(gofmt:*),Bash(node --test:*),Bash(node npm/scripts/stage.mjs:*),Bash(goreleaser check:*),Bash(goreleaser release --snapshot:*),Bash(tar -tzf:*),Bash(unzip -l:*),Bash(file:*),Bash(npm/platforms/linux-x64/bin/monarch --version),Bash(./npm/platforms/linux-x64/bin/monarch --version),Bash(gh pr create:*)"
 
           additional_permissions: |
             actions: read
