@@ -24,19 +24,19 @@ Commands:
   db reset                       Drop, create, migrate and seed (dev only)
 
 Options:
-  --dir <path>              Base folder (default: %[3]s)
-  --table <name>            Migrations table, optionally schema-qualified (default: %[4]s)
-  --env-file <path>         Dotenv file to read (default: %[5]s)
-  --url-env <NAME>          Variable holding the connection string (default: %[6]s)
-  --lock-timeout <value>    Postgres lock_timeout for migrations, such as 5s
-  --config <path>           Config file to read (default: ./%[7]s)
-  --seed                    With init: also create an empty seed.sql
-  --with-config             With init: also create %[7]s
-  --check                   With status: exit 1 when migrations are pending
-  --to <id>                 With up: stop after this migration ID
-  --force                   Let db commands run against hosts outside allowedHosts
-  --yes                     Skip the confirmation prompt on db drop and db reset
-  -h, --help                Show this help
-  -v, --version             Show the version
+  --dir <path>                   Base folder (default: %[3]s)
+  --table <name>                 Migrations table, optionally schema-qualified (default: %[4]s)
+  --env-file <path>              Dotenv file to read (default: %[5]s)
+  --url-env <NAME>               Variable holding the connection string (default: %[6]s)
+  --lock-timeout <value>         Postgres lock_timeout for migrations, such as 5s
+  --config <path>                Config file to read (default: ./%[7]s)
+  --seed                         With init: also create an empty seed.sql
+  --with-config                  With init: also create %[7]s
+  --check                        With status: exit 1 when migrations are pending
+  --to <id>                      With up: stop after this migration ID
+  --force                        Let db commands run against hosts outside allowedHosts
+  --yes                          Skip the confirmation prompt on db drop and db reset
+  -h, --help                     Show this help
+  -v, --version                  Show the version
 `, app.Name, app.DisplayName, app.DefaultDir, app.DefaultTable, app.DefaultEnvFile, app.DefaultURLEnv, app.ConfigFile)
 }

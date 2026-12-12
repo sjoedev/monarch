@@ -1,0 +1,21 @@
+{
+  "name": "@sjoedev/monarch-linux-arm64",
+  "version": "0.0.0",
+  "description": "The Linux arm64 binary for @sjoedev/monarch.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sjoedev/monarch.git",
+    "directory": "npm/platforms/linux-arm64"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "preferUnplugged": true
+}

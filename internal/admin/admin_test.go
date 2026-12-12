@@ -28,6 +28,9 @@ func TestHostAllowed(t *testing.T) {
 		{"[::1]", "[::1]", defaults, true},
 		{"long form ::1", "0:0:0:0:0:0:0:1", defaults, true},
 		{"::2", "::2", defaults, false},
+		{"localhost subdomain", "localhost.example.com", defaults, false},
+		{"wildcard", "*", defaults, false},
+		{"127.0.0.2", "127.0.0.2", defaults, false},
 		{"custom list", "db.example.com", []string{"db.example.com"}, true},
 		{"custom list case", "DB.Example.com", []string{"db.example.com"}, true},
 		{"custom list excludes defaults", "localhost", []string{"db.example.com"}, false},
@@ -94,6 +97,18 @@ func TestCheckHosts(t *testing.T) {
 		wantCode(t, err, errs.CodeHostNotAllowed)
 		if !strings.Contains(err.Error(), "against db.example.com:") {
 			t.Fatalf("message does not name the host: %s", err)
+		}
+	})
+	t.Run("host query parameter not allowed", func(t *testing.T) {
+		_, err := admin.Check(cfgFor("postgres://u@localhost/d?host=prod.example.com"), opts)
+		wantCode(t, err, errs.CodeHostNotAllowed)
+		if !strings.Contains(err.Error(), "prod.example.com") {
+			t.Fatalf("message does not name the host: %s", err)
+		}
+	})
+	t.Run("empty host url", func(t *testing.T) {
+		if _, err := admin.Check(cfgFor("postgres:///d"), opts); err != nil {
+			t.Fatal(err)
 		}
 	})
 	t.Run("all of several allowed", func(t *testing.T) {

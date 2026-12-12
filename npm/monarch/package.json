@@ -1,0 +1,29 @@
+{
+  "name": "@sjoedev/monarch",
+  "version": "0.0.0",
+  "description": "Forward-only SQL migrations for Postgres.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sjoedev/monarch.git",
+    "directory": "npm/monarch"
+  },
+  "homepage": "https://github.com/sjoedev/monarch#readme",
+  "bin": {
+    "monarch": "bin/monarch.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@sjoedev/monarch-linux-x64": "0.0.0",
+    "@sjoedev/monarch-linux-arm64": "0.0.0",
+    "@sjoedev/monarch-darwin-x64": "0.0.0",
+    "@sjoedev/monarch-darwin-arm64": "0.0.0",
+    "@sjoedev/monarch-win32-x64": "0.0.0",
+    "@sjoedev/monarch-win32-arm64": "0.0.0"
+  }
+}

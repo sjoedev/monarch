@@ -24,6 +24,7 @@ func TestLineColumn(t *testing.T) {
 		{"e acute counts as one char", "select 'é', x;", 13, 1, 13},
 		{"emoji is one char", "select '😀😀', x;", 14, 1, 14},
 		{"multibyte on earlier line", "-- é😀\nselect x;", 12, 2, 6},
+		{"one past the end", "ab\ncd", 6, 2, 3},
 		{"tab is one column", "\t\tbad", 3, 1, 3},
 	}
 	for _, c := range cases {
@@ -158,5 +159,52 @@ func TestConnectFailureRedactsPassword(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "s3cretpw") || !strings.Contains(err.Error(), "could not connect to user@127.0.0.1:1/dbname") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestFormatSQLErrorGutterWidens(t *testing.T) {
+	text := strings.Repeat("select 1;\n", 11) + "oops;"
+	pos := len([]rune(strings.Repeat("select 1;\n", 11))) + 1
+	got := db.FormatSQLError(&pgconn.PgError{Message: "boom", Code: "42601", Position: int32(pos)}, text, "f.sql")
+	lines := strings.Split(got, "\n")
+	n := len(lines)
+	if lines[n-2] != "  12 | oops;" || lines[n-1] != "     | ^" {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
+func TestConnectFailureRedactsTarget(t *testing.T) {
+	tests := []struct {
+		name, url, want string
+		absent          []string
+	}{
+		{"escaped user, ipv6 host", "postgres://a%40b:p%2Fw@[::1]:1/d%20b?connect_timeout=2", "could not connect to a@b@::1:1/d b", []string{"p/w", "p%2Fw"}},
+		{"password query param", "postgres://app@127.0.0.1:1/app?password=hunter2&connect_timeout=2", "", []string{"hunter2"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := db.Connect(context.Background(), tc.url, "DATABASE_URL", ".env")
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+			for _, s := range tc.absent {
+				if strings.Contains(err.Error(), s) {
+					t.Fatalf("error leaks %q: %v", s, err)
+				}
+			}
+		})
+	}
+}
+
+func TestConnectURLInvalidKeywordStringDoesNotEcho(t *testing.T) {
+	_, err := db.Connect(context.Background(), "not a url, pw=s3cr3t-pw", "DATABASE_URL", ".env")
+	if !errs.HasCode(err, errs.CodeURLInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "s3cr3t-pw") {
+		t.Fatalf("error leaks secret: %v", err)
 	}
 }

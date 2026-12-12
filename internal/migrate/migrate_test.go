@@ -163,3 +163,16 @@ func TestExplain(t *testing.T) {
 		t.Errorf("unnamed explain: %s", g)
 	}
 }
+
+func TestCompareRenamedSlugIsFine(t *testing.T) {
+	p := migrate.Compare([]migration.File{file("20260101000000", "new-name", "x")}, []migrate.AppliedRow{row("20260101000000", "old-name", "x")})
+	if len(p.Problems) != 0 || len(p.Pending) != 0 {
+		t.Fatalf("problems: %v pending: %v", p.Problems, p.Pending)
+	}
+}
+
+func TestCompareNewestAppliedCountsWhenFileGone(t *testing.T) {
+	files := []migration.File{file("20260101000000", "a", "x"), file("20260102000000", "b", "y")}
+	p := migrate.Compare(files, []migrate.AppliedRow{row("20260103000000", "c", "z")})
+	eq(t, kinds(p), []string{"missing:20260103000000", "out of order:20260101000000", "out of order:20260102000000"})
+}

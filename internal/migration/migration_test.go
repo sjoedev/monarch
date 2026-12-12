@@ -41,6 +41,9 @@ func TestParseFilename(t *testing.T) {
 		{"20261125143000-add.sql.bak", migration.Name{}, false},
 		{"x20261125143000.sql", migration.Name{}, false},
 		{"notes.sql", migration.Name{}, false},
+		{"20261101120000-café.sql", migration.Name{}, false},
+		{"20261101120000-a b.sql", migration.Name{}, false},
+		{"create-users.sql", migration.Name{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
@@ -95,6 +98,9 @@ func TestSlugify(t *testing.T) {
 		{"!!!", "", true},
 		{"   ", "", true},
 		{"日本語", "", true},
+		{"v2.0 Release", "v2-0-release", false},
+		{"café au lait", "caf-au-lait", false},
+		{"---", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
@@ -129,6 +135,9 @@ func TestHasNoTransactionDirective(t *testing.T) {
 		{"empty", "", false},
 		{"only directive no newline", "-- monarch:no-transaction", true},
 		{"different text", "-- monarch:no-transaction please\n", false},
+		{"no space after dashes", "--monarch:no-transaction\nselect 1;", false},
+		{"uppercase", "-- MONARCH:no-transaction\nselect 1;", false},
+		{"template explanation", "-- opt out with a line reading exactly:\n--   -- monarch:no-transaction\n", false},
 		{"inside block", "/* x */\n-- monarch:no-transaction\n", false},
 	}
 	for _, tt := range tests {
@@ -353,5 +362,30 @@ func TestScaffoldOptionalFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "monarch.json")); !os.IsNotExist(err) {
 		t.Fatal("config created unexpectedly")
+	}
+}
+
+func TestChecksumEmptyAndFormat(t *testing.T) {
+	const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	if got := migration.Checksum(nil); got != empty {
+		t.Fatalf("empty checksum = %s", got)
+	}
+	got := migration.Checksum([]byte("anything"))
+	if len(got) != 64 || strings.Trim(got, "0123456789abcdef") != "" {
+		t.Fatalf("checksum not 64 lowercase hex chars: %q", got)
+	}
+}
+
+func TestDiscoverIgnoresSubfoldersAndNonSQL(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "20260102000000-top.sql"), []byte("select 1;\n"))
+	writeFile(t, filepath.Join(dir, "old", "20260101000000-x.sql"), []byte("select 0;\n"))
+	writeFile(t, filepath.Join(dir, ".gitkeep"), nil)
+	files, err := migration.Discover(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].ID != "20260102000000" {
+		t.Fatalf("files: %+v", files)
 	}
 }
