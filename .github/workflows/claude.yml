@@ -51,14 +51,29 @@ jobs:
         with:
           fetch-depth: 1
 
-      # Installs pnpm (version from package.json "packageManager") and Node,
-      # then runs a frozen `pnpm install`.
-      - name: Set up pnpm, Node and dependencies
-        uses: pnpm/setup@v3
+      # Go version comes from go.mod; module downloads are cached by go.sum.
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Node is only needed for the npm wrapper's tests (node --test npm/).
+      # There is no root package.json or lockfile, so no package caching.
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Lets the agent run `goreleaser check` and snapshot builds (part 5).
+      # Snapshot builds never publish, and no release secrets are passed here.
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          install-only: true
 
       - name: Run Claude Code
         id: claude
@@ -70,7 +85,7 @@ jobs:
             --model opus
             --max-turns 60
             --append-system-prompt "For any request to fix or build something, follow the issue-to-pr skill."
-            --allowedTools "Agent,Skill,Bash(pnpm test:*),Bash(pnpm build:*),Bash(pnpm typecheck:*),Bash(pnpm fmt:*),Bash(node --test:*),Bash(gh pr create:*)"
+            --allowedTools "Agent,Skill,Bash(go build:*),Bash(go test:*),Bash(go vet:*),Bash(go mod tidy:*),Bash(go get:*),Bash(gofmt:*),Bash(node --test:*),Bash(goreleaser check:*),Bash(goreleaser release --snapshot:*),Bash(gh pr create:*)"
 
           additional_permissions: |
             actions: read
