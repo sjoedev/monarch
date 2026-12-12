@@ -66,6 +66,18 @@ func createTestDB() (*testDB, func(), error) {
 		}
 		defer c.Close(ctx)
 		_, _ = c.Exec(ctx, "drop database if exists "+pgx.Identifier{name}.Sanitize()+" with (force)")
+		// databases a test created next to it (db create / reset) are named <name>_...
+		rows, err := c.Query(ctx, "select datname from pg_database where starts_with(datname, $1)", name+"_")
+		if err != nil {
+			return
+		}
+		extra, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return
+		}
+		for _, n := range extra {
+			_, _ = c.Exec(ctx, "drop database if exists "+pgx.Identifier{n}.Sanitize()+" with (force)")
+		}
 	}
 	return &testDB{Name: name, URL: u, AdminURL: admin}, drop, nil
 }

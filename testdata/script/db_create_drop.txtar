@@ -1,0 +1,28 @@
+[!db] skip
+
+# a separate database next to the script database; setup drops it at the end
+env BASE=postgres://$TEST_DB_USER:$TEST_DB_PASSWORD@$TEST_DB_HOST:$TEST_DB_PORT
+env DATABASE_URL=$BASE/${TEST_DB_NAME}_x
+env TEST_DB_URL=$BASE/postgres
+
+# dropping a missing database is not an error
+monarch-exit 0 db drop --yes
+stdout 'Database .*_x does not exist\.$'
+! stdout 'Dropped'
+
+monarch-exit 0 db create
+stdout '^Created .*_x$'
+sql 'select count(*) from pg_database where datname = '''$TEST_DB_NAME'_x'''
+stdout '^1$'
+
+# creating again fails
+monarch-exit 1 db create
+stderr '^error: Database .*_x already exists\.$'
+
+monarch-exit 0 db drop --yes
+stdout '^Dropped .*_x$'
+sql 'select count(*) from pg_database where datname = '''$TEST_DB_NAME'_x'''
+stdout '^0$'
+
+monarch-exit 0 db drop --yes
+stdout 'does not exist\.$'

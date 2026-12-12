@@ -1,0 +1,53 @@
+[!db] skip
+
+# every db command refuses a host that is not allowed, before prompting or touching anything
+env DATABASE_URL=postgres://u:p@db.example.invalid/app
+monarch-exit 1 db create
+stderr 'db\.example\.invalid'
+stderr 'pass --force'
+monarch-exit 1 db drop --yes
+stderr 'pass --force'
+monarch-exit 1 db seed
+stderr 'pass --force'
+monarch-exit 1 db reset --yes
+stderr 'pass --force'
+! stdout .
+
+# --force without --yes needs a terminal
+env DATABASE_URL=$TEST_DB_URL
+monarch-exit 1 db drop --force
+stderr 'Pass --yes'
+monarch-exit 1 db reset --force
+stderr 'Pass --yes'
+sql 'select 1'
+stdout '^1$'
+
+# allowedHosts accepts a host name: it is not refused, the connection fails instead
+env DATABASE_URL=postgres://u:p@db.example.invalid/app
+cp allow-invalid.json monarch.json
+monarch-exit 1 db create
+! stderr 'pass --force'
+stderr .
+
+# allowedHosts that does not list the real host refuses it
+env DATABASE_URL=$TEST_DB_URL
+cp allow-other.json monarch.json
+monarch-exit 1 db create
+stderr 'pass --force'
+monarch-exit 1 db drop --yes
+stderr 'pass --force'
+sql 'select 1'
+stdout '^1$'
+
+# allowedHosts listing the real host lets it through
+cp allow-real.json monarch.json
+monarch-exit 1 db create
+stderr 'already exists'
+! stderr 'pass --force'
+
+-- allow-invalid.json --
+{"allowedHosts":["db.example.invalid"]}
+-- allow-other.json --
+{"allowedHosts":["other.example.invalid"]}
+-- allow-real.json --
+{"allowedHosts":["localhost","127.0.0.1","::1"]}

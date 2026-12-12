@@ -33,6 +33,14 @@ func Connect(ctx context.Context, connString, urlEnv, envFileDisplay string) (*C
 		// pgx's message can quote the string, so it is dropped.
 		return nil, errs.New(errs.CodeURLInvalid, "%s is not a valid connection string.", urlEnv)
 	}
+	return ConnectConfig(ctx, cfg)
+}
+
+// ConnectConfig opens one connection from a parsed config, with the same error
+// handling as Connect. The pgx error stays wrapped as the cause of the
+// CONNECTION_FAILED error, so callers can look for a SQLSTATE with errors.As.
+func ConnectConfig(ctx context.Context, cfg *pgx.ConnConfig) (*Conn, error) {
+	cfg = cfg.Copy()
 	target := fmt.Sprintf("%s@%s:%d/%s", cfg.User, cfg.Host, cfg.Port, cfg.Database)
 
 	// On Ctrl-C, ask the server to stop the running statement instead of only dropping the socket.
@@ -47,7 +55,7 @@ func Connect(ctx context.Context, connString, urlEnv, envFileDisplay string) (*C
 		if errors.As(err, &ce) && ce.Unwrap() != nil {
 			reason = ce.Unwrap()
 		}
-		return nil, errs.New(errs.CodeConnectionFailed, "could not connect to %s: %s", target, scrub(reason.Error(), cfg.Password))
+		return nil, errs.Wrap(errs.CodeConnectionFailed, err, "could not connect to %s: %s", target, scrub(reason.Error(), cfg.Password))
 	}
 	return &Conn{Conn: conn, Target: target}, nil
 }

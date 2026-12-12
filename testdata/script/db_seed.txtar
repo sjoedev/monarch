@@ -1,0 +1,37 @@
+[!db] skip
+
+monarch-exit 0 up
+sql 'select count(*) from t'
+stdout '^0$'
+
+# an error late in the seed leaves nothing from earlier statements
+monarch-exit 1 db seed
+stderr 'column "nope" does not exist \[42703\]'
+stderr '^error: column "nope" does not exist \[42703\]$'
+stderr '^  at db/seed\.sql:3:8$'
+stderr '^  3 \| select nope;$'
+! stdout 'Seeded'
+sql 'select count(*) from t'
+stdout '^0$'
+
+# a good seed
+cp good-seed.sql db/seed.sql
+monarch-exit 0 db seed
+stdout '^Seeded from db/seed\.sql ✅$'
+sql 'select count(*) from t'
+stdout '^2$'
+
+# missing seed file
+rm db/seed.sql
+monarch-exit 1 db seed
+stderr '^error: Seed file not found: db/seed\.sql$'
+
+-- db/migrations/20260101000001-t.sql --
+create table t (v int);
+-- db/seed.sql --
+insert into t values (1);
+insert into t values (2);
+select nope;
+-- good-seed.sql --
+insert into t values (1);
+insert into t values (2);
