@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  github:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  npm:
+    name: npm
+    needs: github
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      # No registry-url here: with it, setup-node writes an .npmrc that reads NODE_AUTH_TOKEN and sets a
+      # placeholder token, which overrides trusted publishing.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Make sure npm is at least 11.5.1
+        run: |
+          npm install -g npm@^11.5.1
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error("npm too old"); process.exit(1) }' "$(npm --version)"
+
+      - name: Check that no npm token is set
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ] || [ -n "${NPM_TOKEN:-}" ]; then
+            echo "An npm token is set; it would override trusted publishing." >&2
+            exit 1
+          fi
+
+      - name: Stage packages
+        id: stage
+        run: node npm/scripts/stage.mjs --version "${GITHUB_REF_NAME}"
+
+      - name: Publish
+        env:
+          VERSION: ${{ steps.stage.outputs.version }}
+          DIST_TAG: ${{ steps.stage.outputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          for dir in \
+            npm/platforms/linux-x64 npm/platforms/linux-arm64 \
+            npm/platforms/darwin-x64 npm/platforms/darwin-arm64 \
+            npm/platforms/win32-x64 npm/platforms/win32-arm64 \
+            npm/monarch; do
+            name=$(node -p "require('./$dir/package.json').name")
+            if [ -n "$(npm view "$name@$VERSION" version 2>/dev/null || true)" ]; then
+              echo "$name@$VERSION is already on the registry, skipping"
+              continue
+            fi
+            echo "Publishing $name@$VERSION with dist-tag $DIST_TAG"
+            (cd "$dir" && npm publish --provenance --access public --tag "$DIST_TAG")
+          done
