@@ -1,4 +1,4 @@
-# Project notes for Claude
+# Project notes
 
 Monarch: a forward-only SQL migration CLI for Postgres, written in Go (module `github.com/sjoedev/monarch`). It ships
 as a single binary. For Node.js projects it is delivered through npm packages that wrap the binary.
@@ -12,7 +12,7 @@ as a single binary. For Node.js projects it is delivered through npm packages th
   because Node treats a directory argument as a module to load.
 
 Integration tests need Postgres. They run when `MONARCH_TEST_DATABASE_URL` is set (an admin connection string; each
-test creates and drops its own database) and are skipped otherwise. In CI it is set.
+test creates and drops its own database) and are skipped otherwise.
 
 ## Layout
 - `cmd/monarch/`: the `main` package, plus the testscript runner (`main_test.go`) and DB-level CLI tests.

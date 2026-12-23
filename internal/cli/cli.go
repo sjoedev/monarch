@@ -41,12 +41,12 @@ type Env struct {
 // Run executes the CLI with the arguments after the program name and returns the exit code.
 func Run(args []string, env Env) int {
 	err := run(args, env)
-	if err == nil {
-		return exitOK
-	}
 	if env.Ctx != nil && env.Ctx.Err() != nil {
 		fmt.Fprintln(env.Stderr, "error: interrupted")
 		return exitInterrupted
+	}
+	if err == nil {
+		return exitOK
 	}
 	return report(err, env.Stderr)
 }

@@ -238,7 +238,7 @@ print the password or the connection string.
   migration files before it drops anything.
 
 `db drop` and `db reset` connect to the `postgres` maintenance database to drop and create, and they end other
-sessions connected to the target database.
+sessions connected to the target database (ending sessions requires Postgres 13 or later).
 
 ## License
 

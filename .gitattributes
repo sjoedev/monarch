@@ -1,0 +1,6 @@
+# Keep line endings deterministic across platforms.
+# gofmt rejects CRLF in Go sources, and testscript tests grep the
+# contents of files extracted from .txtar archives.
+.gitattributes text eol=lf
+*.go text eol=lf
+*.txtar text eol=lf

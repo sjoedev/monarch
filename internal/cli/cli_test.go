@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"regexp"
 	"strings"
 	"testing"
@@ -150,5 +151,25 @@ func TestDropAcceptsAffirmativeAnswers(t *testing.T) {
 				t.Fatalf("stderr: %q", stderr)
 			}
 		})
+	}
+}
+
+// A cancelled context means Ctrl-C was pressed: the exit code is 130 even
+// when the command itself succeeded, as the README documents.
+func TestInterruptExits130WhenCommandSucceeds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var out, errOut bytes.Buffer
+	code := cli.Run([]string{"new", "interrupted"}, cli.Env{
+		Stdout: &out, Stderr: &errOut,
+		Dir: t.TempDir(),
+		Ctx: ctx,
+		Now: time.Now,
+	})
+	if code != 130 {
+		t.Fatalf("exit %d, want 130\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "error: interrupted") {
+		t.Fatalf("stderr: %q", errOut.String())
 	}
 }

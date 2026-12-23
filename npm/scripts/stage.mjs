@@ -80,7 +80,10 @@ function main() {
   console.log(`version: ${version}`);
   console.log(`dist-tag: ${distTag}`);
   console.log('publish order:');
-  for (const dir of [...dirs, mainDir]) console.log(`  ${path.relative(process.cwd(), dir) || '.'}`);
+  for (const dir of [...dirs, mainDir]) {
+    const rel = path.relative(process.cwd(), dir).split(path.sep).join('/');
+    console.log(`  ${rel || '.'}`);
+  }
   if (process.env.GITHUB_OUTPUT) {
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ndist-tag=${distTag}\n`);
   }
